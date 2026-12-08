@@ -18,8 +18,7 @@ An AI-powered, **map-first travel platform** that transforms destinations into i
 
 ### 🚀 Live
 
-https://voyager-3pd4.vercel.app/
-
+https://voyager-expedition.vercel.app/
 
 </div>
 
