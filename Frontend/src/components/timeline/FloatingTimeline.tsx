@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronDown, Clock, Check, Luggage, Plus, SkipForward } from 'lucide-react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { ChevronDown, Clock, Check, Luggage, Plus, SkipForward, RefreshCw, AlertCircle } from 'lucide-react';
 import { useTravelStore } from '../../store/useTravelStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useMyTripsQuery } from '../../hooks/useTrips';
 import { useItineraryQuery, useGenerateItineraryMutation } from '../../hooks/useItinerary';
 import { transformItineraryResponseToDays } from '../../api/itinerary';
-import { fetchRealRoute } from '../../services/routeService';
 import type { ActivityCategory } from '../../types/travel';
 
 const getCategoryColorDot = (category: ActivityCategory) => {
@@ -39,7 +38,6 @@ export const FloatingTimeline: React.FC<FloatingTimelineProps> = ({ onOpenCreate
   } = useTravelStore();
 
   const { token } = useAuthStore();
-  const [, setRouteDistance] = useState<number>(0);
 
   // 1. Fetch user trips from Spring Boot backend via React Query
   const { data: myTrips = [], isLoading: isTripsLoading } = useMyTripsQuery(Boolean(token));
@@ -51,44 +49,59 @@ export const FloatingTimeline: React.FC<FloatingTimelineProps> = ({ onOpenCreate
     data: itineraryData,
     isLoading: isItineraryLoading,
     isError: isItineraryError,
+    refetch: refetchItinerary,
   } = useItineraryQuery(numericTripId, Boolean(token && numericTripId));
 
   const generateItineraryMutation = useGenerateItineraryMutation();
+  const attemptedGenerateTripIdsRef = useRef<Set<number>>(new Set());
 
-  // If trip exists but no itinerary generated yet, generate one via AI
+  // Reset mutation error state when switching trips
   useEffect(() => {
-    if (numericTripId && isItineraryError && !generateItineraryMutation.isPending) {
+    generateItineraryMutation.reset();
+  }, [numericTripId]);
+
+  // If trip exists but no itinerary generated yet, auto-generate once per trip
+  useEffect(() => {
+    if (
+      numericTripId &&
+      isItineraryError &&
+      !generateItineraryMutation.isPending &&
+      !generateItineraryMutation.isError &&
+      !attemptedGenerateTripIdsRef.current.has(numericTripId)
+    ) {
+      attemptedGenerateTripIdsRef.current.add(numericTripId);
       generateItineraryMutation.mutate(numericTripId);
     }
-  }, [numericTripId, isItineraryError, generateItineraryMutation]);
+  }, [
+    numericTripId,
+    isItineraryError,
+    generateItineraryMutation.isPending,
+    generateItineraryMutation.isError,
+    generateItineraryMutation.mutate,
+  ]);
 
-  const days = itineraryData ? transformItineraryResponseToDays(itineraryData) : [];
+  const handleRetryGenerate = () => {
+    if (!numericTripId || generateItineraryMutation.isPending) return;
+    generateItineraryMutation.reset();
+    generateItineraryMutation.mutate(numericTripId, {
+      onError: () => {
+        refetchItinerary();
+      },
+    });
+  };
+
+  const days = useMemo(
+    () => (itineraryData ? transformItineraryResponseToDays(itineraryData) : []),
+    [itineraryData]
+  );
   const currentDay = days.find((d) => d.dayNumber === activeDayNumber) || days[0];
 
-  const rawActivities = currentDay?.activities || [];
-  const activities = filterCategory === 'all'
-    ? rawActivities
-    : rawActivities.filter((a) => a.category === filterCategory);
-
-  useEffect(() => {
-    const activeWaypoints = activities
-      .filter((a) => !Boolean(completedActivityIds[a.id] || skippedActivityIds[a.id]))
-      .map((a) => ({ lat: a.lat, lng: a.lng }));
-
-    if (activeWaypoints.length < 2) {
-      setRouteDistance(0);
-      return;
-    }
-    let isMounted = true;
-    fetchRealRoute(activeWaypoints).then((res) => {
-      if (isMounted) {
-        setRouteDistance(res.distanceKm);
-      }
-    });
-    return () => {
-      isMounted = false;
-    };
-  }, [activities, completedActivityIds, skippedActivityIds]);
+  const activities = useMemo(() => {
+    const rawActivities = currentDay?.activities || [];
+    return filterCategory === 'all'
+      ? rawActivities
+      : rawActivities.filter((a) => a.category === filterCategory);
+  }, [currentDay, filterCategory]);
 
   // Requirement 1: If user has no trips yet, render elegant empty state card
   if (!isTripsLoading && myTrips.length === 0) {
@@ -128,7 +141,7 @@ export const FloatingTimeline: React.FC<FloatingTimelineProps> = ({ onOpenCreate
         </div>
 
         {/* Skeleton Loaders while fetching or generating */}
-        {(isItineraryLoading || generateItineraryMutation.isPending) && (
+        {(isTripsLoading || !numericTripId || isItineraryLoading || generateItineraryMutation.isPending) && (
           <div className="flex flex-col gap-3 py-2 animate-pulse">
             <div className="h-10 bg-[#EFE8DD] rounded-xl w-full" />
             <div className="h-10 bg-[#EFE8DD] rounded-xl w-full" />
@@ -136,8 +149,59 @@ export const FloatingTimeline: React.FC<FloatingTimelineProps> = ({ onOpenCreate
           </div>
         )}
 
+        {/* Error state with manual Retry when itinerary fails to load or generate */}
+        {!isTripsLoading &&
+          Boolean(numericTripId) &&
+          !isItineraryLoading &&
+          !generateItineraryMutation.isPending &&
+          !itineraryData &&
+          (isItineraryError || generateItineraryMutation.isError) && (
+            <div className="flex flex-col items-center text-center gap-2 py-3 px-1">
+              <div className="w-9 h-9 rounded-full bg-rose-500/10 text-rose-600 flex items-center justify-center">
+                <AlertCircle className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-semibold text-[#2F2A24] leading-snug">
+                Could not load itinerary
+              </p>
+              <p className="text-[10px] text-[#6E665C] leading-snug">
+                {(generateItineraryMutation.error as any)?.response?.data?.message ||
+                  (generateItineraryMutation.error as Error)?.message ||
+                  'Please check the backend connection and try again.'}
+              </p>
+              <button
+                type="button"
+                onClick={handleRetryGenerate}
+                className="w-full mt-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-[#1B3022] hover:bg-[#2c4634] text-white font-semibold text-[11px] shadow-xs transition-all cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
+
+        {/* Empty activities state */}
+        {!isTripsLoading &&
+          !isItineraryLoading &&
+          !generateItineraryMutation.isPending &&
+          itineraryData &&
+          activities.length === 0 && (
+            <div className="flex flex-col items-center text-center gap-2 py-3 px-1">
+              <p className="text-[11px] font-semibold text-[#2F2A24]">
+                No activities found for this day.
+              </p>
+              <button
+                type="button"
+                onClick={handleRetryGenerate}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-[#C19A6B] hover:bg-[#A88254] text-white font-semibold text-[11px] shadow-xs transition-all cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Generate Route</span>
+              </button>
+            </div>
+          )}
+
         {/* Vertical Nodes */}
-        {!isItineraryLoading && !generateItineraryMutation.isPending && (
+        {!isTripsLoading && !isItineraryLoading && !generateItineraryMutation.isPending && activities.length > 0 && (
           <div className="relative flex flex-col gap-2.5 my-1">
             {/* Vertical Connecting Line */}
             <div className="absolute left-[11px] top-3 bottom-3 w-[2px] bg-[#E8E2D6] z-0" />

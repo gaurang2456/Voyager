@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useTravelStore } from '../../store/useTravelStore';
@@ -196,15 +196,20 @@ export const MapView: React.FC = () => {
   const numericTripId = activeTrip ? Number(activeTrip.id) : null;
 
   const { data: itineraryData } = useItineraryQuery(numericTripId, Boolean(token && numericTripId));
-  const days = itineraryData ? transformItineraryResponseToDays(itineraryData) : [];
+  const days = useMemo(
+    () => (itineraryData ? transformItineraryResponseToDays(itineraryData) : []),
+    [itineraryData]
+  );
 
   // Strictly select ONLY current active day's activities
   const currentDay = days.find((d) => d.dayNumber === activeDayNumber) || days[0];
 
-  const rawActivities = currentDay?.activities || [];
-  const activities = filterCategory === 'all'
-    ? rawActivities
-    : rawActivities.filter((a) => a.category === filterCategory);
+  const activities = useMemo(() => {
+    const rawActivities = currentDay?.activities || [];
+    return filterCategory === 'all'
+      ? rawActivities
+      : rawActivities.filter((a) => a.category === filterCategory);
+  }, [currentDay, filterCategory]);
 
   // Initialize Leaflet Map immediately on render
   useEffect(() => {
@@ -247,6 +252,33 @@ export const MapView: React.FC = () => {
     const newTileUrl = getMapTileUrl(theme, 'voyager');
     tileLayerRef.current.setUrl(newTileUrl);
   }, [theme]);
+
+  // Center map on active trip destination when itinerary activities aren't loaded yet
+  useEffect(() => {
+    const map = mapRef.current;
+    const destination = activeTrip?.destination?.trim();
+    if (!map || !destination || activities.length > 0 || userHasZoomedRef.current) return;
+
+    const controller = new AbortController();
+    fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(destination)}`,
+      { signal: controller.signal }
+    )
+      .then((res) => (res.ok ? res.json() : []))
+      .then((results: Array<{ lat?: string; lon?: string }>) => {
+        if (!mapRef.current || controller.signal.aborted || results.length === 0) return;
+        const lat = Number(results[0].lat);
+        const lng = Number(results[0].lon);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          mapRef.current.flyTo([lat, lng], 12, { duration: 0.7 });
+        }
+      })
+      .catch(() => {
+        // Ignore abort/network errors for best-effort destination centering
+      });
+
+    return () => controller.abort();
+  }, [activeTrip?.destination, activities.length]);
 
   // Main Effect: Render Markers & Route Polylines for Current Active Day
   useEffect(() => {

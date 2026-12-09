@@ -135,7 +135,7 @@ public class AIItineraryService {
                         usedPlaceNames.add(place.getName().toLowerCase());
                     }
 
-                    LocalTime start = parseTime(actSel.getStartTime(), LocalTime.of(9 + (actIdx * 3), 30));
+                    LocalTime start = parseTime(actSel.getStartTime(), LocalTime.of(Math.min(22, 9 + (actIdx * 3)), 30));
                     LocalTime end = parseTime(actSel.getEndTime(), start.plusHours(2));
                     activities.add(createActivityFromRealPlace(place, start, end));
                 }

@@ -51,6 +51,15 @@ public class ItineraryService {
     @Transactional
     public ItineraryResponse generateItinerary(Long tripId) {
         Trip trip = getOwnedTrip(tripId);
+        User user = getCurrentUser();
+
+        var existingOpt = itineraryRepository
+                .findTopByTripIdAndTripUserEmailOrderByVersionDesc(tripId, user.getEmail());
+        if (existingOpt.isPresent() && existingOpt.get().getDays() != null && !existingOpt.get().getDays().isEmpty()) {
+            return itineraryMapper.toResponse(existingOpt.get());
+        }
+
+        Integer nextVersion = existingOpt.map(existing -> existing.getVersion() + 1).orElse(1);
 
         List<WeatherForecastDto> weatherForecasts = weatherService.getWeatherForecast(
                 trip.getDestination(), trip.getStartDate(), trip.getEndDate()
@@ -61,7 +70,7 @@ public class ItineraryService {
         Itinerary itinerary = itineraryMapper.toEntity(generatedDto);
         itinerary.setTrip(trip);
         itinerary.setGeneratedAt(LocalDateTime.now());
-        itinerary.setVersion(1);
+        itinerary.setVersion(nextVersion);
 
         Itinerary savedItinerary = itineraryRepository.save(itinerary);
         ItineraryResponse response = itineraryMapper.toResponse(savedItinerary);
@@ -76,9 +85,13 @@ public class ItineraryService {
                 .findTopByTripIdAndTripUserEmailOrderByVersionDesc(tripId, user.getEmail())
                 .orElseThrow(() -> new RuntimeException("Itinerary not found for trip: " + tripId));
 
-        if (hasDuplicatePlaces(itinerary) || hasLegacyGenericTitles(itinerary)) {
-            log.info("Auto-upgrading itinerary with repeating places in MySQL for trip ID {}...", tripId);
-            return regenerateItinerary(tripId, null);
+        if (hasLegacyGenericTitles(itinerary)) {
+            log.info("Auto-upgrading legacy generic itinerary for trip ID {}...", tripId);
+            try {
+                return regenerateItinerary(tripId, null);
+            } catch (Exception e) {
+                log.warn("Auto-upgrade failed for trip ID {}, returning existing itinerary: {}", tripId, e.getMessage());
+            }
         }
 
         return itineraryMapper.toResponse(itinerary);
