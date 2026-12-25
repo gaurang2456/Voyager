@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAuthStore } from '../../store/useAuthStore';
+import { API_BASE_URL } from '../../services/axios';
 
 export const SettingsView: React.FC = () => {
   const { user, logout } = useAuthStore();
@@ -63,7 +64,7 @@ export const SettingsView: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
             <span className="text-xs font-body-semibold text-[#2B241E]">
-              Spring Boot API Connected (http://localhost:8080)
+              Spring Boot API Connected ({API_BASE_URL})
             </span>
           </div>
 

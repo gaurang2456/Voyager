@@ -1,6 +1,7 @@
 import React from 'react';
 import { useMyTripsQuery, useDeleteTripMutation } from '../../hooks/useTrips';
 import { useTravelStore } from '../../store/useTravelStore';
+import { API_BASE_URL } from '../../services/axios';
 
 interface MyTripsViewProps {
   onSelectTrip: (tripId: string) => void;
@@ -11,7 +12,7 @@ export const MyTripsView: React.FC<MyTripsViewProps> = ({
   onSelectTrip,
   onOpenCreateTrip,
 }) => {
-  const { data: trips = [], isLoading, isError } = useMyTripsQuery();
+  const { data: trips = [], isLoading, isError, error } = useMyTripsQuery();
   const deleteTripMutation = useDeleteTripMutation();
   const { setActiveTrip, toggleSaveTrip, isTripSaved } = useTravelStore();
 
@@ -62,7 +63,16 @@ export const MyTripsView: React.FC<MyTripsViewProps> = ({
           <span className="material-symbols-outlined text-[24px]">error</span>
           <div>
             <p className="font-body-semibold text-sm">Failed to load trips from backend.</p>
-            <p className="text-xs opacity-90 mt-0.5">Please check that the Spring Boot backend is running on port 8080.</p>
+            <p className="text-xs opacity-90 mt-0.5">
+              {(error as any)?.response?.data?.message ||
+                (error as Error)?.message ||
+                `Could not reach backend API (${API_BASE_URL}).`}
+              {typeof window !== 'undefined' &&
+                window.location.hostname !== 'localhost' &&
+                window.location.hostname !== '127.0.0.1' &&
+                API_BASE_URL.includes('localhost') &&
+                ' Set VITE_API_BASE_URL (or VITE_API_URL) in your deployment environment and redeploy.'}
+            </p>
           </div>
         </div>
       )}
