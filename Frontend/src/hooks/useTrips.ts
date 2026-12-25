@@ -8,7 +8,8 @@ export function useMyTripsQuery(enabled = true) {
     queryFn: fetchMyTripsApi,
     enabled,
     staleTime: 1000 * 60 * 5, // 5 minutes cache
-    retry: 1,
+    retry: false,
+    retryOnMount: false,
   });
 }
 

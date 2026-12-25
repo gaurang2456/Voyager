@@ -12,7 +12,7 @@ export const MyTripsView: React.FC<MyTripsViewProps> = ({
   onSelectTrip,
   onOpenCreateTrip,
 }) => {
-  const { data: trips = [], isLoading, isError, error } = useMyTripsQuery();
+  const { data: trips = [], isLoading, isError, error, refetch } = useMyTripsQuery();
   const deleteTripMutation = useDeleteTripMutation();
   const { setActiveTrip, toggleSaveTrip, isTripSaved } = useTravelStore();
 
@@ -59,21 +59,30 @@ export const MyTripsView: React.FC<MyTripsViewProps> = ({
       )}
 
       {isError && (
-        <div className="bg-[#ffdad6] text-[#93000a] p-6 rounded-2xl flex items-center gap-4 shadow-sm">
-          <span className="material-symbols-outlined text-[24px]">error</span>
-          <div>
-            <p className="font-body-semibold text-sm">Failed to load trips from backend.</p>
-            <p className="text-xs opacity-90 mt-0.5">
-              {(error as any)?.response?.data?.message ||
-                (error as Error)?.message ||
-                `Could not reach backend API (${API_BASE_URL}).`}
-              {typeof window !== 'undefined' &&
-                window.location.hostname !== 'localhost' &&
-                window.location.hostname !== '127.0.0.1' &&
-                API_BASE_URL.includes('localhost') &&
-                ' Set VITE_API_BASE_URL (or VITE_API_URL) in your deployment environment and redeploy.'}
-            </p>
+        <div className="bg-[#ffdad6] text-[#93000a] p-6 rounded-2xl flex items-center justify-between gap-4 shadow-sm">
+          <div className="flex items-center gap-4">
+            <span className="material-symbols-outlined text-[24px]">error</span>
+            <div>
+              <p className="font-body-semibold text-sm">Failed to load trips from backend.</p>
+              <p className="text-xs opacity-90 mt-0.5">
+                {(error as any)?.response?.data?.message ||
+                  (error as Error)?.message ||
+                  `Could not reach backend API (${API_BASE_URL}).`}
+                {typeof window !== 'undefined' &&
+                  window.location.hostname !== 'localhost' &&
+                  window.location.hostname !== '127.0.0.1' &&
+                  API_BASE_URL.includes('localhost') &&
+                  ' Set VITE_API_BASE_URL (or VITE_API_URL) in your deployment environment and redeploy.'}
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="px-4 py-2 rounded-xl bg-[#93000a] text-white text-xs font-body-semibold hover:opacity-90 transition-opacity shrink-0 cursor-pointer"
+          >
+            Retry
+          </button>
         </div>
       )}
 
