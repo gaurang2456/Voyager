@@ -1,4 +1,4 @@
-<div align="center">
+ <div align="center">
 
 # 🌍 Voyager
 
@@ -22,19 +22,14 @@ https://voyager-expedition.vercel.app/
 
 </div>
 
-
-
 ---
 
 # 📸 Preview
-
 
 ## Landing Page
 
 <p align="center">
 <img width="1917" height="1086" alt="image" src="https://github.com/user-attachments/assets/5d0ff934-cc7f-4394-8b68-f83f58d4c5e1" />
-
-
 </p>
 
 ---
@@ -43,19 +38,15 @@ https://voyager-expedition.vercel.app/
 
 <p align="center">
 <img width="1919" height="1098" alt="Screenshot 2026-08-16 131228" src="https://github.com/user-attachments/assets/6fb0e90b-64c3-4fd0-955a-fbc7b97da2a5" />
-
 </p>
-
 
 ---
 
 ## Dashboard
 
 <p align="center">
-
-</p>
 <img width="1919" height="1097" alt="Screenshot 2026-08-16 131239" src="https://github.com/user-attachments/assets/3f54c06a-5245-4e2c-9189-bd3731879e7c" />
-
+</p>
 
 ---
 
@@ -137,9 +128,7 @@ Examples:
 ## 🔐 Authentication
 
 - JWT Authentication
-
 - Protected APIs
-
 - Secure Sessions
 
 ---
@@ -206,7 +195,7 @@ Voyager
 
 # ⚙️ Installation
 
-Clone the repository
+Clone the repository:
 
 ```bash
 git clone https://github.com/gaurang2456/Voyager.git
@@ -214,7 +203,7 @@ git clone https://github.com/gaurang2456/Voyager.git
 cd Voyager
 ```
 
-Backend
+Backend:
 
 ```bash
 cd Backend
@@ -222,7 +211,7 @@ cd Backend
 ./mvnw spring-boot:run
 ```
 
-Frontend
+Frontend:
 
 ```bash
 cd Frontend
@@ -236,7 +225,7 @@ npm run dev
 
 # 🔑 Environment Variables
 
-Backend
+Backend:
 
 ```env
 DATABASE_URL=
@@ -254,35 +243,11 @@ GOOGLE_MAPS_API_KEY=
 OPENWEATHER_API_KEY=
 ```
 
-Frontend
+Frontend:
 
 ```env
 VITE_API_URL=
 ```
-
----
-
-# 🎯 Roadmap
-
-- ✅ AI Itinerary Generation
-
-- ✅ Interactive Maps
-
-- ✅ Weather Integration
-
-- ✅ Route Visualization
-
-- ✅ Budget Tracking
-
-- ✅ Secure Authentication
-
-- 🔄 Google Places Integration
-
-- 🔄 Offline Support
-
-- 🔄 Collaborative Trips
-
-- 🔄 AI Route Optimization
 
 ---
 
@@ -305,7 +270,6 @@ Pull requests are welcome.
 If you have ideas for improving Voyager, feel free to open an issue.
 
 ---
-
 
 <div align="center">
 
