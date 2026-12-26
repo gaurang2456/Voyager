@@ -27,6 +27,7 @@ public class TripService {
     private final ItineraryRepository itineraryRepository;
     private final ExpenseRepository expenseRepository;
     private final DestinationRepository destinationRepository;
+    private final TripPhotoService tripPhotoService;
     private final TripMapper tripMapper;
 
     private User getCurrentUser() {
@@ -81,6 +82,7 @@ public class TripService {
                 .orElseThrow(() -> new RuntimeException("Trip not found"));
 
         itineraryRepository.deleteByTripIdAndTripUserEmail(id, user.getEmail());
+        tripPhotoService.deletePhotosForTrip(id, user.getEmail());
         expenseRepository.deleteByTrip(trip);
         destinationRepository.deleteByTrip(trip);
         tripRepository.delete(trip);

@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:17
@@ -7,9 +5,9 @@ services:
     restart: always
 
     environment:
-      POSTGRES_DB: voyager
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
 
     ports:
       - "5432:5432"
@@ -18,7 +16,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
 
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -36,10 +34,19 @@ services:
       - "8080:8080"
 
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/voyager
-      DB_USERNAME: postgres
-      DB_PASSWORD: postgres
-      JWT_SECRET: thisIsMySuperSecretJwtKeyForVoyagerApplication2026SpringBootSecurity
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      DB_URL: ${DB_URL}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      WEATHER_API_KEY: ${WEATHER_API_KEY}
+      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY}
+      PHOTO_STORAGE_DIR: ${PHOTO_STORAGE_DIR:-/app/data/trip-photos}
+
+    volumes:
+      - trip-photos-data:${PHOTO_STORAGE_DIR:-/app/data/trip-photos}
 
 volumes:
   postgres-data:
+  trip-photos-data:

@@ -1,5 +1,14 @@
-import React, { useState } from 'react';
-import { useUploadPhotoMutation } from '../../hooks/useTripPhotos';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { useUploadPhotoMutation, useUploadPhotoFileMutation } from '../../hooks/useTripPhotos';
+
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+]);
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 
 interface UploadPhotoModalProps {
   isOpen: boolean;
@@ -14,61 +23,113 @@ export const UploadPhotoModal: React.FC<UploadPhotoModalProps> = ({
   tripId,
   destinationName,
 }) => {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
   const [title, setTitle] = useState('');
   const [locationName, setLocationName] = useState('');
-  const [previewUrl, setPreviewUrl] = useState('');
   const [error, setError] = useState('');
 
-  const uploadMutation = useUploadPhotoMutation();
+  const uploadUrlMutation = useUploadPhotoMutation();
+  const uploadFileMutation = useUploadPhotoFileMutation();
+  const isUploading = uploadUrlMutation.isPending || uploadFileMutation.isPending;
+
+  useEffect(() => {
+    return () => {
+      if (localPreviewUrl) {
+        URL.revokeObjectURL(localPreviewUrl);
+      }
+    };
+  }, [localPreviewUrl]);
 
   if (!isOpen) return null;
 
+  const previewUrl = localPreviewUrl || photoUrl;
+
+  const resetForm = () => {
+    if (localPreviewUrl) {
+      URL.revokeObjectURL(localPreviewUrl);
+    }
+    setSelectedFile(null);
+    setLocalPreviewUrl('');
+    setPhotoUrl('');
+    setTitle('');
+    setLocationName('');
+    setError('');
+  };
+
+  const handleClose = () => {
+    resetForm();
+    onClose();
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setError('File size must be under 5MB');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const result = reader.result as string;
-        setPhotoUrl(result);
-        setPreviewUrl(result);
-        setError('');
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setError('File size must be under 5MB');
+      return;
     }
+
+    if (file.type && !ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
+      setError('Only PNG, JPEG, WEBP, and GIF images are supported');
+      return;
+    }
+
+    if (localPreviewUrl) {
+      URL.revokeObjectURL(localPreviewUrl);
+    }
+    setSelectedFile(file);
+    setLocalPreviewUrl(URL.createObjectURL(file));
+    setPhotoUrl('');
+    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    const finalUrl = photoUrl.trim() || previewUrl.trim();
-    if (!finalUrl) {
-      setError('Please select an image file or provide a valid image URL');
-      return;
-    }
+    const resolvedTitle = title.trim() || `${destinationName} Memory`;
+    const resolvedLocation = locationName.trim() || destinationName;
 
     try {
-      await uploadMutation.mutateAsync({
-        tripId,
-        payload: {
-          url: finalUrl,
-          title: title.trim() || `${destinationName} Memory`,
-          locationName: locationName.trim() || destinationName,
-        },
-      });
-      // Reset form
-      setPhotoUrl('');
-      setTitle('');
-      setLocationName('');
-      setPreviewUrl('');
+      if (selectedFile) {
+        await uploadFileMutation.mutateAsync({
+          tripId,
+          payload: {
+            file: selectedFile,
+            title: resolvedTitle,
+            locationName: resolvedLocation,
+          },
+        });
+      } else {
+        const trimmedUrl = photoUrl.trim();
+        if (!trimmedUrl) {
+          setError('Please select an image file or provide a valid HTTP/HTTPS image URL');
+          return;
+        }
+        await uploadUrlMutation.mutateAsync({
+          tripId,
+          payload: {
+            url: trimmedUrl,
+            title: resolvedTitle,
+            locationName: resolvedLocation,
+          },
+        });
+      }
+
+      resetForm();
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Failed to upload photo');
+    } catch (err: unknown) {
+      if (axios.isAxiosError(err)) {
+        const msg = (err.response?.data as { message?: string } | undefined)?.message;
+        setError(msg || err.message || 'Failed to upload photo');
+      } else if (err instanceof Error) {
+        setError(err.message);
+      } else {
+        setError('Failed to upload photo');
+      }
     }
   };
 
@@ -92,7 +153,7 @@ export const UploadPhotoModal: React.FC<UploadPhotoModalProps> = ({
           </div>
 
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="w-8 h-8 rounded-full bg-[#F1EDE7] hover:bg-[#E8E2D5] text-[#242924] flex items-center justify-center transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">close</span>
@@ -115,7 +176,7 @@ export const UploadPhotoModal: React.FC<UploadPhotoModalProps> = ({
             <div className="relative border-2 border-dashed border-[#8FA88E]/40 hover:border-[#1B3022] rounded-2xl p-4 text-center bg-white transition-colors">
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp,image/gif"
                 onChange={handleFileChange}
                 className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
               />
@@ -124,10 +185,10 @@ export const UploadPhotoModal: React.FC<UploadPhotoModalProps> = ({
                   cloud_upload
                 </span>
                 <span className="font-body-semibold text-xs text-[#242924]">
-                  Click or drag photo file here
+                  {selectedFile ? selectedFile.name : 'Click or drag photo file here'}
                 </span>
                 <span className="font-label-caps text-[10px] text-[#737973]">
-                  PNG, JPG, WEBP up to 5MB
+                  PNG, JPG, WEBP, GIF up to 5MB
                 </span>
               </div>
             </div>
@@ -142,8 +203,13 @@ export const UploadPhotoModal: React.FC<UploadPhotoModalProps> = ({
               type="url"
               value={photoUrl}
               onChange={(e) => {
+                if (localPreviewUrl) {
+                  URL.revokeObjectURL(localPreviewUrl);
+                }
+                setSelectedFile(null);
+                setLocalPreviewUrl('');
                 setPhotoUrl(e.target.value);
-                setPreviewUrl(e.target.value);
+                setError('');
               }}
               placeholder="https://example.com/my-photo.jpg"
               className="w-full px-4 py-2.5 rounded-xl bg-white border border-[#E8E2D5] text-xs font-semibold text-[#242924] placeholder-[#A59E93] focus:outline-none focus:border-[#1B3022] transition-colors"
@@ -194,17 +260,17 @@ export const UploadPhotoModal: React.FC<UploadPhotoModalProps> = ({
           <div className="flex items-center justify-end gap-3 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="px-5 py-2.5 rounded-full border border-[#E8E2D5] text-xs font-body-semibold text-[#737973] hover:bg-[#F1EDE7] transition-all cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={uploadMutation.isPending}
+              disabled={isUploading}
               className="px-6 py-2.5 rounded-full bg-[#1B3022] hover:bg-[#2c4634] text-white text-xs font-body-semibold shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60"
             >
-              {uploadMutation.isPending ? (
+              {isUploading ? (
                 <span className="material-symbols-outlined animate-spin text-[16px]">
                   progress_activity
                 </span>

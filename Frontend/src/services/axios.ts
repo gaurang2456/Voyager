@@ -21,6 +21,10 @@ apiClient.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
 
+    if (config.data instanceof FormData && config.headers) {
+      delete config.headers['Content-Type'];
+    }
+
     // Attach request timestamp for duration measurement in Dev mode
     (config as any)._requestStartTime = Date.now();
 
