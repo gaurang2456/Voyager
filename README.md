@@ -221,32 +221,72 @@ npm install
 npm run dev
 ```
 
+Docker Compose (PostgreSQL + Backend):
+
+```bash
+cp .env.example .env
+# Edit .env and fill in your local database credentials, JWT_SECRET, and API keys
+docker compose up --build
+```
+
+### Photo Storage (Local Dev vs Production)
+
+- **Local development**: Uploaded trip photos are stored outside public/static web directories at `PHOTO_STORAGE_DIR` (defaults to `./data/trip-photos` in `Backend/src/main/resources/application.properties` when run directly on the host), served only through authenticated owner-checked API endpoints (`/api/trips/{tripId}/photos/{photoId}/file`), and limited to 5 MB (`PNG`, `JPEG`, `WEBP`, `GIF` verified by file bytes).
+- **Docker Compose**: `docker-compose.yml` forwards `PHOTO_STORAGE_DIR` (defaulting to `/app/data/trip-photos`) and mounts the persistent `trip-photos-data` volume at that exact path alongside `postgres-data`.
+- **Production deployment**: Ephemeral container disks lose local files on redeploy/restart and do not share storage across replicas. Keep `PHOTO_STORAGE_DIR` backed by a persistent volume for single-instance deployments, or replace local disk storage in `TripPhotoService` with private object storage (e.g., S3 or GCS) with signed or backend-proxied owner-authorized reads.
+
+### Database Migrations & Profiles
+
+- **Schema migrations (Flyway)**: Schema changes are versioned in `Backend/src/main/resources/db/migration/` (`V1__initial_schema.sql` and `V2__add_trip_photo_storage_columns.sql`), and Hibernate enforces `spring.jpa.hibernate.ddl-auto=validate` instead of `update`.
+- **Existing deployments (do not blindly baseline)**: `spring.flyway.baseline-on-migrate` defaults to `false` (`${FLYWAY_BASELINE_ON_MIGRATE:false}`) with `spring.flyway.baseline-version=1` so an existing non-empty database is not silently baselined on startup without verification. Before running the first migration against an existing Neon database:
+  1. **Verify V1 compatibility first**: Inspect the existing Neon tables and columns and confirm they match `Backend/src/main/resources/db/migration/V1__initial_schema.sql` (reconcile any manual schema drift before baselining, otherwise `ddl-auto=validate` will reject startup).
+  2. **Back up Neon**: Create a Neon branch/snapshot or run `pg_dump` before applying schema changes.
+  3. **Baseline and migrate to V2**: Temporarily set `FLYWAY_BASELINE_ON_MIGRATE=true` for the first migration startup (or run Flyway `baseline` manually at version `1`), which baselines at `V1` and applies `V2__add_trip_photo_storage_columns.sql` (adding nullable `trip_photos.storage_key` and `trip_photos.content_type` while preserving existing URL-only photo rows), then unset/reset `FLYWAY_BASELINE_ON_MIGRATE=false`.
+- **Profiles**: Base `application.properties` disables SQL logging and Spring Security `TRACE` logging by default. `docker-compose.yml` activates `SPRING_PROFILES_ACTIVE=prod` (`application-prod.properties`). For local SQL and security debug logs, activate `SPRING_PROFILES_ACTIVE=dev` (`application-dev.properties`).
+
+### Render + Neon Production Deployment
+
+- **Persistent Disk & Photo Storage**: Render ignores `docker-compose.yml` volumes. Attach a single-instance **Render Persistent Disk** mounted at `/var/data/trip-photos` and set `PHOTO_STORAGE_DIR=/var/data/trip-photos` in Render's Environment Variables so uploads persist across restarts. (Persistent disks do not support multi-instance horizontal scaling; use private S3/GCS storage before scaling beyond 1 instance.)
+- **Required Render Environment Variables**:
+  - `SPRING_PROFILES_ACTIVE=prod`
+  - `PHOTO_STORAGE_DIR=/var/data/trip-photos`
+  - `DB_URL=jdbc:postgresql://<neon-direct-host>:5432/<db>?sslmode=require` (use Neon's **direct** endpoint without `-pooler`, or set `SPRING_FLYWAY_URL` to the direct endpoint, because Flyway relies on PostgreSQL session advisory locks)
+  - `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (32+ chars), `GEMINI_API_KEY`, `WEATHER_API_KEY`, `GOOGLE_PLACES_API_KEY`
+- **Port handling**: `application.properties` configures `server.port=${PORT:8080}`, so Spring Boot binds automatically to Render's injected `PORT` while still defaulting to `8080` locally and in Docker Compose.
+
 ---
 
 # 🔑 Environment Variables
 
+Docker Compose PostgreSQL:
+
+```env
+POSTGRES_DB=voyager
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=
+```
+
 Backend:
 
 ```env
-DATABASE_URL=
-
-DATABASE_USERNAME=
-
-DATABASE_PASSWORD=
-
+DB_URL=
+DB_USERNAME=
+DB_PASSWORD=
 JWT_SECRET=
-
+JWT_EXPIRATION=3600000
 GEMINI_API_KEY=
-
-GOOGLE_MAPS_API_KEY=
-
-OPENWEATHER_API_KEY=
+WEATHER_API_KEY=
+GOOGLE_PLACES_API_KEY=
+PHOTO_STORAGE_DIR=/app/data/trip-photos
+SPRING_PROFILES_ACTIVE=prod
 ```
 
 Frontend:
 
 ```env
-VITE_API_URL=
+VITE_API_BASE_URL=http://localhost:8080
+VITE_API_URL= # Optional fallback alias if VITE_API_BASE_URL is not set
+VITE_CARTO_API_KEY= # Optional; falls back to OpenStreetMap tiles when omitted
 ```
 
 ---

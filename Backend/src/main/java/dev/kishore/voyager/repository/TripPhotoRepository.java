@@ -17,4 +17,6 @@ public interface TripPhotoRepository extends JpaRepository<TripPhoto, Long> {
     long countByTripIdAndUserEmail(Long tripId, String userEmail);
 
     Optional<TripPhoto> findByIdAndTripIdAndUserEmail(Long id, Long tripId, String userEmail);
+
+    void deleteByTripIdAndUserEmail(Long tripId, String userEmail);
 }

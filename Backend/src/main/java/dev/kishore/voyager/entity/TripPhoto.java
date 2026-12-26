@@ -21,6 +21,10 @@ public class TripPhoto {
     @Column(columnDefinition = "TEXT")
     private String url;
 
+    private String storageKey;
+
+    private String contentType;
+
     private String title;
 
     private String locationName;

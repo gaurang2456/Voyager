@@ -1,8 +1,22 @@
 import React, { useState } from 'react';
-import { useTripPhotosQuery, useDeletePhotoMutation } from '../../hooks/useTripPhotos';
+import { useTripPhotosQuery, useDeletePhotoMutation, useResolvedPhotoUrl } from '../../hooks/useTripPhotos';
 import { UploadPhotoModal } from '../modals/UploadPhotoModal';
 import type { MemoryAlbum, MemoryPhoto } from '../../types/memories';
 import type { TripPhotoDto } from '../../api/photos';
+
+interface ProtectedPhotoImgProps {
+  src: string;
+  alt: string;
+  className?: string;
+}
+
+const ProtectedPhotoImg: React.FC<ProtectedPhotoImgProps> = ({ src, alt, className }) => {
+  const resolvedSrc = useResolvedPhotoUrl(src);
+  if (!resolvedSrc) {
+    return <div className={className} aria-label={alt} />;
+  }
+  return <img src={resolvedSrc} alt={alt} className={className} />;
+};
 
 interface AlbumDetailViewProps {
   album: MemoryAlbum;
@@ -25,6 +39,9 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({ album, onBack 
     locationName: p.locationName || album.destination,
     date: p.uploadedAt ? new Date(p.uploadedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined,
   }));
+
+  const heroRawUrl = realPhotos.length > 0 ? realPhotos[0].url : album.coverImage;
+  const resolvedHeroCoverUrl = useResolvedPhotoUrl(heroRawUrl);
 
   // Group real photos by locationName
   const locationMap = new Map<string, MemoryPhoto[]>();
@@ -81,9 +98,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({ album, onBack 
         <div
           className="w-full h-[320px] md:h-[360px] bg-cover bg-center relative"
           style={{
-            backgroundImage: `url(${
-              realPhotos.length > 0 ? realPhotos[0].url : album.coverImage
-            })`,
+            backgroundImage: resolvedHeroCoverUrl ? `url(${resolvedHeroCoverUrl})` : undefined,
           }}
         >
           <div className="absolute inset-0 bg-gradient-to-t from-[#242924]/90 via-[#242924]/40 to-transparent" />
@@ -176,7 +191,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({ album, onBack 
                     onClick={() => setSelectedPhoto(photo)}
                     className="group relative h-64 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl border border-[#E8E2D5]/50 cursor-pointer transition-all duration-300 bg-[#1B3022]"
                   >
-                    <img
+                    <ProtectedPhotoImg
                       src={photo.url}
                       alt={photo.title}
                       className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
@@ -233,7 +248,7 @@ export const AlbumDetailView: React.FC<AlbumDetailViewProps> = ({ album, onBack 
 
             {/* Photo Container */}
             <div className="relative max-h-[70vh] flex items-center justify-center bg-black/40 overflow-hidden p-2">
-              <img
+              <ProtectedPhotoImg
                 src={selectedPhoto.url}
                 alt={selectedPhoto.title}
                 className="max-h-[68vh] w-auto max-w-full object-contain rounded-xl shadow-lg"

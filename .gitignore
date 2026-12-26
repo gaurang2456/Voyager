@@ -14,6 +14,7 @@ node_modules/
 # Environment
 .env
 .env.*
+!.env.example
 
 # OS
 desktop.ini
@@ -21,3 +22,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local uploaded media
+data/
