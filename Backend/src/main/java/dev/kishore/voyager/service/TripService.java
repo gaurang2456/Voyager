@@ -16,6 +16,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -46,6 +47,18 @@ public class TripService {
     }
 
     public TripResponse createTrip(CreateTripRequest request) {
+        LocalDate today = LocalDate.now();
+        if (request.getStartDate() != null && request.getStartDate().isBefore(today)) {
+            throw new IllegalArgumentException("Invalid trip date: Start date cannot be in the past.");
+        }
+        if (request.getEndDate() != null && request.getEndDate().isBefore(today)) {
+            throw new IllegalArgumentException("Invalid trip date: End date cannot be in the past.");
+        }
+        if (request.getStartDate() != null && request.getEndDate() != null
+                && request.getEndDate().isBefore(request.getStartDate())) {
+            throw new IllegalArgumentException("Invalid trip date: End date cannot be earlier than start date.");
+        }
+
         User user = getCurrentUser();
         Trip trip = tripMapper.toEntity(request);
         trip.setUser(user);
