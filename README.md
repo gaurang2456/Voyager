@@ -305,9 +305,13 @@ Instead of planning in disconnected apps, travelers can generate, visualize, and
 
 # 🤝 Contributing
 
-Pull requests are welcome.
+Contributions are welcome! Please read these resources before getting started:
 
-If you have ideas for improving Voyager, feel free to open an issue.
+- **Contributing Guide**: [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Code of Conduct**: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- **Security Policy**: [SECURITY.md](SECURITY.md) (report vulnerabilities privately rather than in public issues)
+- **Issues**: [Report a bug or request a feature](https://github.com/gaurang2456/Voyager/issues/new/choose)
+- **Pull Requests**: [Submit a pull request](https://github.com/gaurang2456/Voyager/pulls) against `main` following our [PR template](.github/PULL_REQUEST_TEMPLATE.md)
 
 ---
 

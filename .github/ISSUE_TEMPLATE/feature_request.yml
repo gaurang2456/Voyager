@@ -1,0 +1,43 @@
+name: Feature Request
+description: Suggest an improvement or new capability for Voyager
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement to Voyager! Please describe the problem and proposed idea clearly before starting large implementations.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Being Addressed
+      description: What limitation, workflow friction, or user need does this address?
+      placeholder: As a traveler planning a multi-city trip, it is currently difficult to...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this feature working.
+      placeholder: Add an option to...
+    validations:
+      required: true
+
+  - type: textarea
+    id: benefits
+    attributes:
+      label: Expected Benefits
+      description: How does this improve Voyager for users or contributors?
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context
+      description: Add mockups, references, API considerations, or edge cases if applicable.
+    validations:
+      required: false
