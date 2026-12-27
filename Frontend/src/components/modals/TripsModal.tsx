@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import { X, MapPin, Calendar, Plus, Luggage, Sparkles, AlertCircle, RefreshCw, Trash2, History } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTravelStore } from '../../store/useTravelStore';
@@ -98,13 +99,21 @@ export const TripsModal: React.FC<TripsModalProps> = ({ isOpen, onClose }) => {
       setIsCreating(false);
       setDestination('');
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Trip generation error:', err);
-      const msg =
-        err?.response?.data?.message ||
-        err?.response?.data ||
-        err?.message ||
-        'Failed to generate trip. Please check your connection and try again.';
+      let msg: unknown = 'Failed to generate trip. Please check your connection and try again.';
+      if (axios.isAxiosError<{ message?: unknown } | string>(err)) {
+        const data = err.response?.data;
+        if (typeof data === 'string') {
+          msg = data;
+        } else if (data && typeof data === 'object' && 'message' in data && data.message) {
+          msg = data.message;
+        } else if (err.message) {
+          msg = err.message;
+        }
+      } else if (err instanceof Error && err.message) {
+        msg = err.message;
+      }
       setErrorMessage(typeof msg === 'string' ? msg : 'Failed to generate trip.');
       setIsSubmitting(false);
     }

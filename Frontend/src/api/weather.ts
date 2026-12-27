@@ -6,7 +6,7 @@ export async function fetchTripWeatherApi(tripId: number | string): Promise<Weat
   try {
     const response = await apiClient.get<WeatherForecastDto[]>(`/api/trips/${tripId}/weather`);
     return response.data;
-  } catch (error) {
+  } catch {
     console.warn(`Weather API call failed for trip ${tripId}, using default weather info`);
     return [];
   }

@@ -1,4 +1,5 @@
 import React from 'react';
+import axios from 'axios';
 import { useMyTripsQuery, useDeleteTripMutation } from '../../hooks/useTrips';
 import { useTravelStore } from '../../store/useTravelStore';
 import { API_BASE_URL } from '../../services/axios';
@@ -65,9 +66,11 @@ export const MyTripsView: React.FC<MyTripsViewProps> = ({
             <div>
               <p className="font-body-semibold text-sm">Failed to load trips from backend.</p>
               <p className="text-xs opacity-90 mt-0.5">
-                {(error as any)?.response?.data?.message ||
-                  (error as Error)?.message ||
-                  `Could not reach backend API (${API_BASE_URL}).`}
+                {(axios.isAxiosError<{ message?: string }>(error)
+                  ? error.response?.data?.message || error.message
+                  : error instanceof Error
+                    ? error.message
+                    : undefined) || `Could not reach backend API (${API_BASE_URL}).`}
                 {typeof window !== 'undefined' &&
                   window.location.hostname !== 'localhost' &&
                   window.location.hostname !== '127.0.0.1' &&

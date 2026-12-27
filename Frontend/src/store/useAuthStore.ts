@@ -25,7 +25,7 @@ interface AuthState {
   clearError: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set, get) => ({
+export const useAuthStore = create<AuthState>((set) => ({
   token: null,
   user: null,
   currentView: 'landing',
@@ -58,9 +58,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isLoading: false,
       });
       return true;
-    } catch (err: any) {
+    } catch (err: unknown) {
       set({
-        error: err.message || 'Authentication failed. Please check your credentials.',
+        error:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Authentication failed. Please check your credentials.',
         isLoading: false,
       });
       return false;
@@ -80,9 +83,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isLoading: false,
       });
       return true;
-    } catch (err: any) {
+    } catch (err: unknown) {
       set({
-        error: err.message || 'Registration failed. Please try again.',
+        error:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Registration failed. Please try again.',
         isLoading: false,
       });
       return false;
