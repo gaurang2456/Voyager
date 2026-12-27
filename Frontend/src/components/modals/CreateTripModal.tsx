@@ -33,7 +33,35 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
   const generateItineraryMutation = useGenerateItineraryMutation();
   const { setActiveTrip } = useTravelStore();
 
+  const getTodayString = () => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const today = getTodayString();
+
   if (!isOpen) return null;
+
+  const handleStartDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newStartDate = e.target.value;
+    setStartDate(newStartDate);
+    if (endDate && newStartDate && endDate < newStartDate) {
+      setEndDate('');
+      setErrorMsg('End date cannot be earlier than the start date. Please select a valid end date.');
+    } else if (errorMsg) {
+      setErrorMsg('');
+    }
+  };
+
+  const handleEndDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setEndDate(e.target.value);
+    if (errorMsg) {
+      setErrorMsg('');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,17 +73,31 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
       setErrorMsg('Please select start and end dates.');
       return;
     }
+    if (startDate < today) {
+      setErrorMsg('Start date cannot be in the past. Please select today or a future date.');
+      return;
+    }
+    if (endDate < today) {
+      setErrorMsg('End date cannot be in the past. Please select today or a future date.');
+      return;
+    }
+    if (endDate < startDate) {
+      setErrorMsg('End date cannot be earlier than the start date.');
+      return;
+    }
 
     setErrorMsg('');
 
     try {
       // 1. Create Trip via Backend API
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const newTrip = await createTripMutation.mutateAsync({
         destination,
         startDate,
         endDate,
         budget: parseFloat(budget) || 2000,
         travelStyle,
+        timeZone,
       });
 
       // 2. Trigger AI Itinerary Generation for the new trip
@@ -74,7 +116,9 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
 
       onClose();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to create trip. Please try again.');
+      setErrorMsg(
+        err.response?.data?.message || err.message || 'Failed to create trip. Please try again.'
+      );
     }
   };
 
@@ -136,7 +180,8 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
               <input
                 type="date"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                min={today}
+                onChange={handleStartDateChange}
                 className="w-full bg-[#F1EDE7] border border-transparent rounded-xl py-2 px-3 text-xs font-body-base text-[#242924] focus:outline-none focus:border-[#8FA88E]"
                 required
               />
@@ -149,7 +194,8 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
               <input
                 type="date"
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                min={startDate && startDate > today ? startDate : today}
+                onChange={handleEndDateChange}
                 className="w-full bg-[#F1EDE7] border border-transparent rounded-xl py-2 px-3 text-xs font-body-base text-[#242924] focus:outline-none focus:border-[#8FA88E]"
                 required
               />

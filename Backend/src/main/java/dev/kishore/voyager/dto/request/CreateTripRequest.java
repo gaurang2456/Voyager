@@ -21,4 +21,6 @@ public class CreateTripRequest {
     private String title;
 
     private String currency;
+
+    private String timeZone;
 }
