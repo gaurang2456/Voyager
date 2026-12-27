@@ -26,6 +26,7 @@ import { WeatherCard } from './components/weather/WeatherCard';
 import { FloatingTimeline } from './components/timeline/FloatingTimeline';
 import { ActivityDetailPanel } from './components/panel/ActivityDetailPanel';
 import { AICommandBar } from './components/ai/AICommandBar';
+import { ExportPdfButton } from './components/itinerary/ExportPdfButton';
 
 import { useLiveTravelData } from './hooks/useLiveTravelData';
 
@@ -175,6 +176,11 @@ export function App() {
                   <span className="material-symbols-outlined text-[16px]">arrow_back</span>
                   Dashboard
                 </button>
+              </div>
+
+              {/* Export Itinerary PDF action */}
+              <div className="absolute top-4 right-4 z-50">
+                <ExportPdfButton />
               </div>
 
               {/* Interactive Map Canvas */}
