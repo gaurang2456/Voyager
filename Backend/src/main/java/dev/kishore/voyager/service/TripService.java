@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 @Service
@@ -46,8 +47,19 @@ public class TripService {
         return tripMapper.toResponseList(trips);
     }
 
+    private LocalDate resolveCurrentDate(String timeZone) {
+        if (timeZone == null || timeZone.isBlank()) {
+            return LocalDate.now();
+        }
+        String trimmedTimeZone = timeZone.trim();
+        if (!ZoneId.getAvailableZoneIds().contains(trimmedTimeZone)) {
+            throw new IllegalArgumentException("Invalid timezone: " + trimmedTimeZone);
+        }
+        return LocalDate.now(ZoneId.of(trimmedTimeZone));
+    }
+
     public TripResponse createTrip(CreateTripRequest request) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = resolveCurrentDate(request.getTimeZone());
         if (request.getStartDate() != null && request.getStartDate().isBefore(today)) {
             throw new IllegalArgumentException("Invalid trip date: Start date cannot be in the past.");
         }

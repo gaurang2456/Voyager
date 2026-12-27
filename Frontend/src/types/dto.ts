@@ -36,6 +36,7 @@ export interface CreateTripRequest {
   description?: string;
   imageUrl?: string;
   travelStyle?: string;
+  timeZone?: string;
 }
 
 export interface UpdateTripRequest {

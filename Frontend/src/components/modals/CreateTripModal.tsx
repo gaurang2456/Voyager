@@ -90,12 +90,14 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
 
     try {
       // 1. Create Trip via Backend API
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const newTrip = await createTripMutation.mutateAsync({
         destination,
         startDate,
         endDate,
         budget: parseFloat(budget) || 2000,
         travelStyle,
+        timeZone,
       });
 
       // 2. Trigger AI Itinerary Generation for the new trip
@@ -114,7 +116,9 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
 
       onClose();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to create trip. Please try again.');
+      setErrorMsg(
+        err.response?.data?.message || err.message || 'Failed to create trip. Please try again.'
+      );
     }
   };
 
