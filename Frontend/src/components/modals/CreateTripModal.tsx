@@ -17,17 +17,19 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
   initialDestination,
 }) => {
   const [destination, setDestination] = useState(initialDestination || '');
+  const [prevInitialDestination, setPrevInitialDestination] = useState(initialDestination);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [budget, setBudget] = useState('2500');
   const [travelStyle, setTravelStyle] = useState('Luxury & Culinary');
   const [errorMsg, setErrorMsg] = useState('');
 
-  React.useEffect(() => {
+  if (initialDestination !== prevInitialDestination) {
+    setPrevInitialDestination(initialDestination);
     if (initialDestination) {
       setDestination(initialDestination);
     }
-  }, [initialDestination]);
+  }
 
   const createTripMutation = useCreateTripMutation();
   const generateItineraryMutation = useGenerateItineraryMutation();
@@ -73,8 +75,12 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
       }
 
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to create trip. Please try again.');
+    } catch (err: unknown) {
+      setErrorMsg(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to create trip. Please try again.'
+      );
     }
   };
 

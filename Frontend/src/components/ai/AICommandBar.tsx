@@ -69,7 +69,7 @@ export const AICommandBar: React.FC = () => {
       try {
         const res = await regenerateMutation.mutateAsync({ tripId: numericTripId, prompt: text });
         setAiFeedback(res.modificationSummary || 'AI updated your itinerary with live backend AI recommendations!');
-      } catch (e: any) {
+      } catch {
         setAiFeedback("I wasn't able to modify the itinerary.");
       }
     } else {
