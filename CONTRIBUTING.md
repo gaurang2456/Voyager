@@ -2,24 +2,24 @@
 
 First of all, thank you for your interest in contributing to Voyager! 🌍
 
-Voyager is an AI-powered, map-first travel planning platform built with React, TypeScript, Spring Boot and PostgreSQL.
+Voyager is an AI-powered, map-first travel planning platform built with React 19, TypeScript, Spring Boot (Java 21) and PostgreSQL.
 
-We welcome bug fixes, feature improvements, documentation updates and other meaningful contributions.
+We welcome bug fixes, feature improvements, security enhancements, tests, documentation updates and other meaningful contributions.
 
-This guide explains how to contribute to the project.
+This guide explains how to set up, develop, test and submit contributions to the project.
 
 ## 1. Before You Start
 
 Before working on a contribution:
 
-1. Check the existing issues to see whether the problem or feature has already been discussed.
-2. For new features, open an issue describing your idea and proposed approach.
+1. Check existing issues and pull requests to see whether the bug or feature has already been reported or discussed.
+2. For new features, open an issue using the feature request template describing your idea and proposed approach.
 3. Wait for maintainer approval before starting work on substantial changes.
 4. For existing issues, wait until the maintainer has discussed or assigned the task to you.
 
 Please avoid starting work on an issue that is already assigned to someone else.
 
-**Note:** Opening an issue or expressing interest does not automatically mean the contribution has been approved.
+**Note:** Opening an issue or expressing interest does not automatically mean a contribution has been approved.
 
 ## 2. Getting Started
 
@@ -28,14 +28,15 @@ Please avoid starting work on an issue that is already assigned to someone else.
 Make sure you have the following installed:
 
 - Git
-- Node.js and npm
-- Java (compatible with the backend configuration)
-- Maven (or use the included Maven Wrapper)
-- PostgreSQL
+- Java 21 (JDK 21)
+- Maven Wrapper (`./mvnw` on Linux/macOS/WSL or `.\mvnw.cmd` on Windows — no separate Maven install required)
+- Node.js (v22 LTS recommended) and npm
+- PostgreSQL 17 (local install or via Docker Compose)
+- Docker and Docker Compose (optional, recommended for local PostgreSQL + backend setup)
 
-### Fork the Repository
+### Fork, Clone & Upstream Remote
 
-1. Fork the repository on GitHub.
+1. Fork [gaurang2456/Voyager](https://github.com/gaurang2456/Voyager) on GitHub.
 2. Clone your fork:
 
 ```bash
@@ -43,87 +44,121 @@ git clone https://github.com/YOUR_USERNAME/Voyager.git
 cd Voyager
 ```
 
-3. Add the original repository as an upstream remote:
+3. Add the upstream repository remote so you can stay synced with `main`:
 
 ```bash
 git remote add upstream https://github.com/gaurang2456/Voyager.git
+git fetch upstream
 ```
 
 ## 3. Setting Up the Project
 
-Voyager consists of two main applications: Frontend and Backend.
+Voyager consists of two applications under `Backend/` and `Frontend/`. Copy `.env.example` to `.env` for Docker Compose or configure equivalent environment variables locally.
 
-### Backend Setup
+### Environment Variables
 
-Navigate to the backend directory:
+**Docker Compose PostgreSQL:**
+
+```env
+POSTGRES_DB=voyager
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=
+```
+
+**Backend (`Backend/src/main/resources/application.properties`):**
+
+```env
+DB_URL=jdbc:postgresql://localhost:5432/voyager
+DB_USERNAME=
+DB_PASSWORD=
+JWT_SECRET=
+JWT_EXPIRATION=3600000
+GEMINI_API_KEY=
+WEATHER_API_KEY=
+GOOGLE_PLACES_API_KEY=
+PHOTO_STORAGE_DIR=./data/trip-photos
+SPRING_PROFILES_ACTIVE=dev
+```
+
+- `JWT_SECRET` is required and must be at least 32 characters for HS256 token signing.
+- `PHOTO_STORAGE_DIR` defaults to `./data/trip-photos` when running on the host (use `/app/data/trip-photos` inside Docker Compose).
+- `SPRING_PROFILES_ACTIVE=dev` enables `spring.jpa.show-sql=true` and `DEBUG` Spring Security logs (`application-dev.properties`). Base `application.properties` and `prod` disable SQL logging and Security `TRACE` logs by default.
+
+**Frontend (`Frontend/`):**
+
+```env
+VITE_API_BASE_URL=http://localhost:8080
+VITE_API_URL= # Optional fallback alias if VITE_API_BASE_URL is not set
+VITE_CARTO_API_KEY= # Optional; falls back to OpenStreetMap tiles when omitted
+```
+
+### Option A: Local Database + Backend + Frontend
+
+1. Create a local PostgreSQL database (for example, `voyager`) and set the backend environment variables above.
+2. Start the backend from `Backend/` using the Maven Wrapper:
+
+Linux/macOS/WSL:
 
 ```bash
 cd Backend
-```
-
-Configure the required environment variables and database credentials.
-
-The backend requires:
-
-```env
-DATABASE_URL=
-DATABASE_USERNAME=
-DATABASE_PASSWORD=
-JWT_SECRET=
-GEMINI_API_KEY=
-GOOGLE_MAPS_API_KEY=
-WEATHER_API_KEY=
-```
-
-Start the backend:
-
-```bash
 ./mvnw spring-boot:run
 ```
 
-On Windows, use:
+Windows (PowerShell):
 
-```bash
-mvnw.cmd spring-boot:run
+```powershell
+cd Backend
+.\mvnw.cmd spring-boot:run
 ```
 
-### Frontend Setup
-
-Open another terminal:
+3. Start the frontend from `Frontend/` in another terminal:
 
 ```bash
 cd Frontend
-```
-
-Install dependencies:
-
-```bash
-npm install
-```
-
-Configure the frontend environment:
-
-```env
-VITE_API_URL=
-```
-
-Start the development server:
-
-```bash
+npm ci
 npm run dev
 ```
 
-Never commit API keys, passwords, database credentials or other secrets.
+### Option B: Docker Compose (PostgreSQL + Backend)
 
-## 4. Creating a Branch
-
-Create a separate branch for every contribution.
-
-Keep branch names descriptive:
+From the repository root:
 
 ```bash
-git checkout -b fix/issue-description
+cp .env.example .env
+# Fill in local POSTGRES_PASSWORD, DB_USERNAME, DB_PASSWORD, JWT_SECRET, and API keys
+docker compose up --build
 ```
+
+Docker Compose preserves PostgreSQL data in `postgres-data` and uploaded trip photos in `trip-photos-data` (`/app/data/trip-photos`). Run `Frontend/` separately with `npm ci` and `npm run dev`.
+
+## 4. Database & Flyway Migration Guidelines
+
+Voyager manages PostgreSQL schema changes with **Flyway** (`Backend/src/main/resources/db/migration/`) and enforces `spring.jpa.hibernate.ddl-auto=validate`:
+
+- Name new migrations sequentially: `V<version>__<short_description>.sql` (for example, `V3__add_trip_notes_index.sql`).
+- **Never edit or delete** an existing migration file after it has been merged, because Flyway verifies file checksums in `flyway_schema_history`.
+- Avoid destructive schema changes (`DROP TABLE`, `DROP COLUMN`) without a clear, backwards-compatible migration path for existing records.
+- Do not enable `spring.flyway.baseline-on-migrate=true` permanently or rely on Hibernate `ddl-auto=update`.
+- Test migrations cleanly against PostgreSQL or H2 with `ddl-auto=validate` enabled.
+
+## 5. Creating a Branch
+
+Keep `main` synced with upstream, and create a new branch for every contribution:
+
+```bash
+git checkout main
+git pull upstream main
+git checkout -b <prefix>/<short-description>
+```
+
+Recommended branch prefixes:
+
+- `feat/` — New features
+- `fix/` — Bug fixes
+- `docs/` — Documentation changes
+- `refactor/` — Code restructuring
+- `test/` — Test additions or improvements
+- `chore/` — Maintenance, CI or tooling changes
 
 Examples:
 
@@ -133,65 +168,92 @@ git checkout -b feat/pdf-itinerary-export
 git checkout -b docs/update-installation-guide
 ```
 
-Do not make changes directly on the `main` branch.
+Never commit directly to `main` or force-push shared branches.
 
-## 5. Coding Guidelines
+## 6. Coding Guidelines
 
-Please follow these general guidelines:
+- Follow existing project structure and naming conventions.
+- Keep changes focused on a single issue; avoid unrelated refactoring.
+- Avoid introducing unnecessary dependencies.
+- Handle errors, null/empty states and edge cases properly.
+- Do not introduce breaking API changes without discussing them first.
 
-- Follow the existing project structure and coding conventions.
-- Keep changes focused on the assigned issue.
-- Avoid unnecessary dependencies.
-- Write readable, maintainable and reusable code.
-- Handle errors and edge cases properly.
-- Avoid unrelated refactoring.
-- Do not introduce breaking changes without discussing them first.
-- Never commit secrets or personal credentials.
+### Frontend (React 19 / TypeScript)
 
-### Frontend
+- Write functional components and hooks with strict TypeScript types.
+- Follow existing Zustand store, TanStack Query and Axios service patterns.
+- Reuse shared UI components and Tailwind CSS styling conventions.
+- Handle loading, empty and error states cleanly and keep views responsive.
 
-- Use TypeScript appropriately.
-- Follow existing React component patterns.
-- Keep API calls and state management consistent with the existing architecture.
-- Handle loading, error and empty states.
-- Ensure changes remain responsive.
+### Backend (Spring Boot / Java 21)
 
-### Backend
+- Keep controllers, services, repositories, entities and DTOs cleanly separated.
+- Place business logic in `@Service` classes rather than controllers.
+- Validate request payloads with Jakarta Bean Validation (`@Valid`) and service-level checks.
+- Return appropriate HTTP status codes and sanitize error messages in `GlobalExceptionHandler` so internal details are never leaked.
+- Preserve JWT authentication and per-user resource ownership checks on all user-scoped endpoints.
 
-- Follow the existing Spring Boot architecture.
-- Keep controllers, services, repositories and DTOs appropriately separated.
-- Validate incoming requests.
-- Handle exceptions consistently.
-- Preserve existing authentication and authorization rules.
-- Avoid exposing sensitive information in API responses.
+## 7. Security & Secret-Handling Requirements
 
-## 6. Testing Your Changes
+- **Never commit** `.env` files, API keys (`GEMINI_API_KEY`, `WEATHER_API_KEY`, `GOOGLE_PLACES_API_KEY`), database credentials, `JWT_SECRET` values, certificates or uploaded local media (`data/`).
+- Keep all external API calls and secrets on the backend—never expose private keys in `Frontend/`.
+- Treat AI-generated output and user inputs (URLs, uploaded files, query parameters) as untrusted and validate them strictly.
+- **Do not report security vulnerabilities in public issues or pull requests.** Follow [SECURITY.md](SECURITY.md) to report vulnerabilities privately.
 
-Before submitting a pull request:
+## 8. Testing & Build Commands
 
-- Run the frontend and verify the affected functionality.
-- Run the backend and verify the affected API endpoints.
-- Run relevant existing tests.
-- Check for compilation errors.
-- Test important edge cases.
-- Ensure existing functionality has not been unintentionally broken.
+Run all relevant checks before opening a pull request, and report exact commands and results honestly. Do not claim checks passed if they were skipped or failed.
 
-Include details of the tests you actually performed in your pull request.
+### Backend (from `Backend/`)
 
-Do not claim that tests passed if they were not executed.
+Run the test suite (requires `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, and API key env vars — H2 in-memory `jdbc:h2:mem:voyager_test;DB_CLOSE_DELAY=-1` or local PostgreSQL can be used):
 
-## 7. Commit Guidelines
+```bash
+./mvnw test
+```
 
-Use clear and descriptive commit messages.
+On Windows (PowerShell):
 
-Recommended prefixes:
+```powershell
+.\mvnw.cmd test
+```
+
+Build the backend JAR:
+
+```bash
+./mvnw clean package -DskipTests
+```
+
+### Frontend (from `Frontend/`)
+
+```bash
+npm ci
+npm run lint
+npm run build
+```
+
+*(Note: `Frontend/package.json` currently defines `lint` and `build`, with no dedicated frontend test script yet.)*
+
+### Docker Compose
+
+Validate configuration syntax against `.env.example`:
+
+```bash
+docker compose --env-file .env.example config
+```
+
+## 9. Commit & Pull Request Submission
+
+### Commit Messages
+
+Use clear, concise conventional commit messages:
 
 - `feat:` New functionality
 - `fix:` Bug fixes
 - `docs:` Documentation changes
 - `refactor:` Code restructuring
 - `test:` Test-related changes
-- `chore:` Maintenance tasks
+- `chore:` Maintenance or CI tasks
 
 Examples:
 
@@ -201,69 +263,41 @@ git commit -m "fix: handle invalid trip dates"
 git commit -m "docs: improve setup instructions"
 ```
 
-## 8. Submitting a Pull Request
+### Submitting a Pull Request
 
-Push your branch to your fork:
+1. Push your branch to your fork:
 
 ```bash
-git push origin your-branch-name
+git push -u origin your-branch-name
 ```
 
-Open a pull request against:
+2. Open a pull request targeting `gaurang2456/Voyager:main`.
+3. Fill out all sections of `.github/PULL_REQUEST_TEMPLATE.md`:
+   - Clear title and concise summary
+   - Linked issue (`Closes #...`)
+   - Implementation details and migration notes (if applicable)
+   - Exact tests/commands executed and results
+   - Screenshots for UI changes
+   - Confirmation that no secrets, `.env` files or build artifacts are included
 
-`gaurang2456/Voyager:main`
+## 10. Code Review & Maintainer Approval
 
-Your pull request should include:
+Every pull request goes through maintainer review:
 
-- A clear title and description.
-- The issue being addressed.
-- A summary of the changes.
-- Screenshots for UI changes, where applicable.
-- Testing performed.
-- Any known limitations or unfinished work.
+- Automated CI checks (`Frontend` and `Backend`) and manual code reviews evaluate correctness, security and maintainability.
+- Reviewers may request changes, additional tests or documentation updates.
+- Address feedback cleanly with follow-up commits on your branch.
+- **Only the repository maintainer or authorised collaborators can approve and merge pull requests.**
 
-Please keep pull requests focused and avoid combining unrelated changes.
+## 11. Reporting Bugs & Requesting Features
 
-## 9. Code Review Process
+- **Bugs**: Use the [Bug Report template](.github/ISSUE_TEMPLATE/bug_report.yml) and include clear reproduction steps, expected vs actual behaviour, environment details and relevant logs/screenshots (with any secrets redacted).
+- **Feature requests**: Use the [Feature Request template](.github/ISSUE_TEMPLATE/feature_request.yml) and explain the problem, proposed solution and user benefit before implementing large changes.
 
-Every contribution is subject to maintainer review.
+## 12. Community Guidelines
 
-- Pull requests may be reviewed using automated tools and manual inspection.
-- Automated review comments should be addressed where applicable.
-- The maintainer may request changes or additional tests.
-- Contributors should respond to review feedback and update their branches.
-- A pull request may be closed if it does not align with the project or its requirements.
-
-**Only the repository maintainer or an authorised collaborator can approve and merge contributions according to repository permissions.**
-
-Submitting a pull request does not guarantee acceptance.
-
-## 10. Reporting Bugs and Suggesting Features
-
-For bugs, provide:
-
-- A clear description of the problem.
-- Steps to reproduce it.
-- Expected and actual behaviour.
-- Screenshots or error logs, if relevant.
-- Your environment details.
-
-For feature requests, explain:
-
-- The problem you are trying to solve.
-- Your proposed solution.
-- How the feature would benefit Voyager users.
-
-Discuss significant features with the maintainer before implementation.
-
-## 11. Community Guidelines
-
-Be respectful and constructive when interacting with other contributors.
-
-Follow the project's Code of Conduct and help maintain a welcoming environment.
+Be respectful, welcoming and constructive in all issues, pull requests and discussions. All contributors are expected to uphold our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ---
 
-Thank you for helping make Voyager better!
-
-**Happy contributing! 🌍**
+Thank you for helping make Voyager better! **Happy contributing! 🌍**
