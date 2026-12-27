@@ -222,7 +222,7 @@ export const MapView: React.FC = () => {
       attributionControl: false,
     });
 
-    const initialTileUrl = getMapTileUrl(theme, 'voyager');
+    const initialTileUrl = getMapTileUrl(useThemeStore.getState().theme, 'voyager');
 
     const tileLayer = L.tileLayer(initialTileUrl, getMapTileOptions()).addTo(map);
 
@@ -231,8 +231,8 @@ export const MapView: React.FC = () => {
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
     // Track user manual zoom/pan so auto camera flight doesn't override manual zoom
-    map.on('zoomstart dragstart touchstart', (e: any) => {
-      if (e && e.originalEvent) {
+    map.on('zoomstart dragstart touchstart', (e: L.LeafletEvent & { originalEvent?: unknown }) => {
+      if (e.originalEvent) {
         userHasZoomedRef.current = true;
       }
     });
@@ -301,13 +301,18 @@ export const MapView: React.FC = () => {
 
     if (activities.length === 0) return;
 
+    const {
+      selectedActivityId: initialSelectedId,
+      hoveredActivityId: initialHoveredId,
+    } = useTravelStore.getState();
+
     // Compute offset positions to prevent marker overlap
     const positionedActivities = calculateDeconflictedPositions(activities);
     const boundsLatLngs: L.LatLngExpression[] = [];
 
     positionedActivities.forEach(({ activity: act, renderLat, renderLng, isOffset }) => {
-      const isSelected = act.id === selectedActivityId;
-      const isHovered = act.id === hoveredActivityId;
+      const isSelected = act.id === initialSelectedId;
+      const isHovered = act.id === initialHoveredId;
       const isCompleted = Boolean(completedActivityIds[act.id]);
       const isSkipped = Boolean(skippedActivityIds[act.id]);
       const isCurrent = (act.status === 'current' || isSelected) && !isCompleted && !isSkipped;
@@ -361,7 +366,7 @@ export const MapView: React.FC = () => {
 
     // 4. SYNCHRONOUSLY render immediate fallback polyline so route line is ALWAYS visible!
     const activeWaypoints = activities
-      .filter((a) => !Boolean(completedActivityIds[a.id] || skippedActivityIds[a.id]))
+      .filter((a) => !(completedActivityIds[a.id] || skippedActivityIds[a.id]))
       .map((a) => ({ lat: a.lat, lng: a.lng }));
 
     if (activeWaypoints.length > 1) {
@@ -405,7 +410,7 @@ export const MapView: React.FC = () => {
     }
 
     // Automatically fly camera to fit bounds of selected day's route ONLY IF user hasn't manually zoomed in
-    if (boundsLatLngs.length > 0 && !selectedActivityId && !userHasZoomedRef.current) {
+    if (boundsLatLngs.length > 0 && !initialSelectedId && !userHasZoomedRef.current) {
       const bounds = L.latLngBounds(boundsLatLngs);
       map.flyToBounds(bounds, { padding: [80, 80], maxZoom: 14, duration: 0.7 });
     }
@@ -414,6 +419,31 @@ export const MapView: React.FC = () => {
       isCancelled = true;
     };
   }, [activities, activeDayNumber, completedActivityIds, skippedActivityIds, setSelectedActivity, setHoveredActivity]);
+
+  // Keep existing marker icons and z-index updated on selection/hover without refitting bounds or refetching routes
+  useEffect(() => {
+    activities.forEach((act) => {
+      const marker = markersRef.current[act.id];
+      if (!marker) return;
+
+      const isSelected = act.id === selectedActivityId;
+      const isHovered = act.id === hoveredActivityId;
+      const isCompleted = Boolean(completedActivityIds[act.id]);
+      const isSkipped = Boolean(skippedActivityIds[act.id]);
+      const isCurrent = (act.status === 'current' || isSelected) && !isCompleted && !isSkipped;
+      const iconSvg = getCategoryBadgeSvg(act.category);
+
+      marker.setIcon(
+        L.divIcon({
+          html: createMarkerHtml(act, isCompleted, isSkipped, isCurrent, isHovered, iconSvg),
+          className: 'custom-leaflet-marker',
+          iconSize: [120, 36],
+          iconAnchor: [60, 36],
+        })
+      );
+      marker.setZIndexOffset(isSelected ? 1000 : isCurrent ? 800 : isHovered ? 900 : 500);
+    });
+  }, [activities, selectedActivityId, hoveredActivityId, completedActivityIds, skippedActivityIds]);
 
   // Smooth map flight on activity select
   useEffect(() => {

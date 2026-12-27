@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { useTravelStore } from '../../store/useTravelStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -9,7 +9,7 @@ import { transformForecastToWeatherInfo } from '../../api/weather';
 export const AIInsightCard: React.FC = () => {
   const { activeTripId } = useTravelStore();
   const { token } = useAuthStore();
-  const [isDismissed, setIsDismissed] = useState(false);
+  const [dismissedInsightKey, setDismissedInsightKey] = useState<string | null>(null);
 
   const { data: myTrips = [] } = useMyTripsQuery(Boolean(token));
   const currentTrip = myTrips.find((t) => String(t.id) === String(activeTripId));
@@ -17,10 +17,8 @@ export const AIInsightCard: React.FC = () => {
 
   const { data: weatherData } = useWeatherQuery(numericTripId, Boolean(token && numericTripId));
   const weather = transformForecastToWeatherInfo(weatherData || []);
-
-  useEffect(() => {
-    setIsDismissed(false);
-  }, [activeTripId, weather.aiRecommendation]);
+  const insightKey = `${activeTripId ?? ''}::${weather.aiRecommendation}`;
+  const isDismissed = dismissedInsightKey === insightKey;
 
   if (isDismissed || !weather.aiRecommendation) return null;
 
@@ -37,7 +35,7 @@ export const AIInsightCard: React.FC = () => {
         </span>
 
         <button
-          onClick={() => setIsDismissed(true)}
+          onClick={() => setDismissedInsightKey(insightKey)}
           aria-label="Dismiss Concierge Recommendation"
           className="p-1 rounded-full hover:bg-[#F1EDE4] text-[#6E665C] hover:text-[#2F2A24] transition-colors cursor-pointer shrink-0 ml-0.5"
         >

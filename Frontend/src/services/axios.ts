@@ -1,4 +1,8 @@
-import axios from 'axios';
+import axios, { type InternalAxiosRequestConfig } from 'axios';
+
+interface TimedAxiosRequestConfig extends InternalAxiosRequestConfig {
+  _requestStartTime?: number;
+}
 
 export const API_BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() ||
@@ -26,7 +30,7 @@ apiClient.interceptors.request.use(
     }
 
     // Attach request timestamp for duration measurement in Dev mode
-    (config as any)._requestStartTime = Date.now();
+    (config as TimedAxiosRequestConfig)._requestStartTime = Date.now();
 
     if (import.meta.env.DEV) {
       console.log(`➡ ${config.method?.toUpperCase()} ${config.url}`);
@@ -41,7 +45,7 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => {
     if (import.meta.env.DEV) {
-      const startTime = (response.config as any)._requestStartTime;
+      const startTime = (response.config as TimedAxiosRequestConfig)._requestStartTime;
       const duration = startTime ? `${Date.now() - startTime}ms` : '';
       console.log(`⬅ ${response.status} ${response.statusText} ${duration ? `(${duration})` : ''} - ${response.config.url}`);
     }
