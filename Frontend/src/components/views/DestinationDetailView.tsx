@@ -160,10 +160,14 @@ export const DestinationDetailView: React.FC<DestinationDetailViewProps> = ({
                     <span className="font-label-caps text-[9px] bg-[#cfeacd] text-[#1B3022] px-2.5 py-0.5 rounded-full font-semibold">
                       {place.category}
                     </span>
-                    <span className="flex items-center gap-1 text-xs font-body-semibold text-amber-700">
-                      <span className="material-symbols-outlined text-[14px] text-amber-500 fill-amber-500">star</span>
-                      {place.rating || 4.8}
-                    </span>
+                    {typeof place.rating === 'number' && place.rating > 0 ? (
+                      <span className="flex items-center gap-1 text-xs font-body-semibold text-amber-700">
+                        <span className="material-symbols-outlined text-[14px] text-amber-500 fill-amber-500">star</span>
+                        {place.rating}
+                      </span>
+                    ) : (
+                      <span className="text-xs font-body-base text-[#737973]">Not rated</span>
+                    )}
                   </div>
                   <h3 className="font-headline-sm text-lg text-[#242924] font-bold line-clamp-1">
                     {place.name}
