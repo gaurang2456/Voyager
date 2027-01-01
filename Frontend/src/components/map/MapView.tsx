@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useTravelStore } from '../../store/useTravelStore';
@@ -7,7 +7,9 @@ import { useThemeStore } from '../../store/useThemeStore';
 import { useMyTripsQuery } from '../../hooks/useTrips';
 import { useItineraryQuery } from '../../hooks/useItinerary';
 import { transformItineraryResponseToDays } from '../../api/itinerary';
-import { fetchRealRoute } from '../../services/routeService';
+import { fetchRealRoute, type RouteResult } from '../../services/routeService.ts';
+import { getRoutePolylineStyles } from './routePresentation.ts';
+import { RouteStatusBadge } from './RouteStatusBadge';
 import { getMapTileUrl, getMapTileOptions } from '../../utils/mapTiles';
 import type { ActivityCategory, Activity } from '../../types/travel';
 
@@ -174,6 +176,7 @@ export const MapView: React.FC = () => {
   const connectorLinesRef = useRef<L.Polyline[]>([]);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const userHasZoomedRef = useRef<boolean>(false);
+  const [routeState, setRouteState] = useState<{ key: string; result: RouteResult } | null>(null);
 
   const {
     activeTripId,
@@ -210,6 +213,24 @@ export const MapView: React.FC = () => {
       ? rawActivities
       : rawActivities.filter((a) => a.category === filterCategory);
   }, [currentDay, filterCategory]);
+
+  const activeWaypoints = useMemo(
+    () =>
+      activities
+        .filter((a) => !(completedActivityIds[a.id] || skippedActivityIds[a.id]))
+        .map((a) => ({ lat: a.lat, lng: a.lng })),
+    [activities, completedActivityIds, skippedActivityIds]
+  );
+
+  const routeKey = useMemo(
+    () => activeWaypoints.map((w) => `${w.lat},${w.lng}`).join(';'),
+    [activeWaypoints]
+  );
+
+  const hasRoutableWaypoints = activeWaypoints.length > 1;
+  const activeRoute =
+    hasRoutableWaypoints && routeState?.key === routeKey ? routeState.result : null;
+  const isRouteLoading = hasRoutableWaypoints && routeState?.key !== routeKey;
 
   // Initialize Leaflet Map immediately on render
   useEffect(() => {
@@ -286,6 +307,7 @@ export const MapView: React.FC = () => {
     if (!map) return;
 
     let isCancelled = false;
+    const controller = new AbortController();
 
     // 1. Remove all existing markers
     Object.values(markersRef.current).forEach((m) => m.remove());
@@ -364,48 +386,42 @@ export const MapView: React.FC = () => {
       markersRef.current[act.id] = marker;
     });
 
-    // 4. SYNCHRONOUSLY render immediate fallback polyline so route line is ALWAYS visible!
-    const activeWaypoints = activities
-      .filter((a) => !(completedActivityIds[a.id] || skippedActivityIds[a.id]))
-      .map((a) => ({ lat: a.lat, lng: a.lng }));
-
+    // 4. SYNCHRONOUSLY render dashed straight-line preview until OSRM confirms a road route
     if (activeWaypoints.length > 1) {
       const syncCoords: [number, number][] = activeWaypoints.map((w) => [w.lat, w.lng]);
+      const previewStyles = getRoutePolylineStyles('loading');
 
-      const outerGlowPolyline = L.polyline(syncCoords, {
-        color: '#FFFFFF',
-        weight: 8.0,
-        opacity: 0.45,
-        lineCap: 'round',
-        lineJoin: 'round',
-      }).addTo(map);
-
-      const glowPolyline = L.polyline(syncCoords, {
-        color: '#B07A4F',
-        weight: 5.8,
-        opacity: 0.35,
-        lineCap: 'round',
-        lineJoin: 'round',
-      }).addTo(map);
-
-      const mainPolyline = L.polyline(syncCoords, {
-        color: '#A67C52',
-        weight: 3.7,
-        opacity: 0.9,
-        lineCap: 'round',
-        lineJoin: 'round',
-      }).addTo(map);
+      const outerGlowPolyline = L.polyline(syncCoords, previewStyles.outerGlow).addTo(map);
+      const glowPolyline = L.polyline(syncCoords, previewStyles.glow).addTo(map);
+      const mainPolyline = L.polyline(syncCoords, previewStyles.main).addTo(map);
 
       activePolylinesRef.current.push(outerGlowPolyline, glowPolyline, mainPolyline);
 
-      // 5. Asynchronously fetch OSRM road coordinates & update polyline when returned
-      fetchRealRoute(activeWaypoints).then((routeRes) => {
+      // 5. Fetch OSRM road route and style solid road vs dashed non-navigable fallback
+      fetchRealRoute(activeWaypoints, { signal: controller.signal }).then((routeRes) => {
         if (isCancelled || !mapRef.current) return;
-        if (routeRes.coordinates && routeRes.coordinates.length > 0) {
+
+        const nextStyles = getRoutePolylineStyles(routeRes.status);
+        outerGlowPolyline.setStyle(nextStyles.outerGlow);
+        glowPolyline.setStyle(nextStyles.glow);
+        mainPolyline.setStyle(nextStyles.main);
+
+        if (routeRes.coordinates.length > 0) {
           outerGlowPolyline.setLatLngs(routeRes.coordinates);
           glowPolyline.setLatLngs(routeRes.coordinates);
           mainPolyline.setLatLngs(routeRes.coordinates);
         }
+
+        if (routeRes.status === 'approximate') {
+          mainPolyline.bindTooltip(
+            'Approximate straight-line path (road route unavailable)',
+            { sticky: true }
+          );
+        } else {
+          mainPolyline.unbindTooltip();
+        }
+
+        setRouteState({ key: routeKey, result: routeRes });
       });
     }
 
@@ -417,8 +433,9 @@ export const MapView: React.FC = () => {
 
     return () => {
       isCancelled = true;
+      controller.abort();
     };
-  }, [activities, activeDayNumber, completedActivityIds, skippedActivityIds, setSelectedActivity, setHoveredActivity]);
+  }, [activities, activeWaypoints, routeKey, activeDayNumber, completedActivityIds, skippedActivityIds, setSelectedActivity, setHoveredActivity]);
 
   // Keep existing marker icons and z-index updated on selection/hover without refitting bounds or refetching routes
   useEffect(() => {
@@ -461,6 +478,9 @@ export const MapView: React.FC = () => {
   return (
     <div className="relative w-full h-full min-h-screen">
       <div ref={mapContainerRef} className="absolute inset-0 w-full h-full z-0 bg-slate-100" />
+      <div className="absolute bottom-[78px] left-1/2 -translate-x-1/2 z-30 pointer-events-auto max-w-[calc(100%-2rem)]">
+        <RouteStatusBadge route={activeRoute} isLoading={isRouteLoading} />
+      </div>
     </div>
   );
 };
