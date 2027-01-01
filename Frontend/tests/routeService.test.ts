@@ -8,6 +8,7 @@ import {
   deriveActiveRoute,
   getRoutePolylineStyles,
   getRouteStatusDisplay,
+  shouldRevalidateRoute,
 } from '../src/components/map/routePresentation.ts';
 
 const ORIGINAL_FETCH = globalThis.fetch;
@@ -257,5 +258,32 @@ describe('UI distinction between routed and approximate fallback paths', () => {
       route: routedAB,
       isLoading: false,
     });
+  });
+
+  it('revalidates uncached or approximate routes while reusing confirmed routed results', () => {
+    const routed: RouteResult = {
+      status: 'routed',
+      isNavigable: true,
+      coordinates: [
+        [35.6762, 139.6503],
+        [35.6895, 139.6917],
+      ],
+      distanceKm: 2.5,
+      durationMinutes: 31,
+    };
+    const approx: RouteResult = {
+      status: 'approximate',
+      isNavigable: false,
+      coordinates: [
+        [35.6762, 139.6503],
+        [35.6895, 139.6917],
+      ],
+      distanceKm: 4,
+      durationMinutes: null,
+    };
+
+    assert.equal(shouldRevalidateRoute(undefined), true);
+    assert.equal(shouldRevalidateRoute(approx), true);
+    assert.equal(shouldRevalidateRoute(routed), false);
   });
 });

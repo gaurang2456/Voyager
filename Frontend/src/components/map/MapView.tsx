@@ -8,7 +8,11 @@ import { useMyTripsQuery } from '../../hooks/useTrips';
 import { useItineraryQuery } from '../../hooks/useItinerary';
 import { transformItineraryResponseToDays } from '../../api/itinerary';
 import { fetchRealRoute, type RouteResult } from '../../services/routeService.ts';
-import { deriveActiveRoute, getRoutePolylineStyles } from './routePresentation.ts';
+import {
+  deriveActiveRoute,
+  getRoutePolylineStyles,
+  shouldRevalidateRoute,
+} from './routePresentation.ts';
 import { RouteStatusBadge } from './RouteStatusBadge';
 import { getMapTileUrl, getMapTileOptions } from '../../utils/mapTiles';
 import type { ActivityCategory, Activity } from '../../types/travel';
@@ -416,8 +420,10 @@ export const MapView: React.FC = () => {
 
       if (cachedRoute) {
         syncPolylineTooltip(cachedRoute.status);
-      } else {
-        // 5. Fetch OSRM road route and update solid road vs dashed non-navigable fallback
+      }
+
+      if (shouldRevalidateRoute(cachedRoute)) {
+        // 5. Fetch or revalidate OSRM road route and update solid road vs dashed fallback
         fetchRealRoute(activeWaypoints, { signal: controller.signal }).then((routeRes) => {
           if (isCancelled || !mapRef.current) return;
 
@@ -434,7 +440,18 @@ export const MapView: React.FC = () => {
 
           syncPolylineTooltip(routeRes.status);
           routeCacheRef.current.set(routeKey, routeRes);
-          setRouteResults((prev) => ({ ...prev, [routeKey]: routeRes }));
+          setRouteResults((prev) => {
+            const existing = prev[routeKey];
+            if (
+              existing &&
+              existing.status === routeRes.status &&
+              existing.distanceKm === routeRes.distanceKm &&
+              existing.durationMinutes === routeRes.durationMinutes
+            ) {
+              return prev;
+            }
+            return { ...prev, [routeKey]: routeRes };
+          });
         });
       }
     }

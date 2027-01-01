@@ -163,3 +163,11 @@ export function deriveActiveRoute(
   }
   return { route: null, isLoading: true };
 }
+
+/**
+ * Reuse confirmed road routes from cache, while allowing approximate fallbacks to
+ * revalidate when revisited so the UI can recover from transient OSRM failures.
+ */
+export function shouldRevalidateRoute(route: RouteResult | undefined): boolean {
+  return !route || route.status !== 'routed';
+}
