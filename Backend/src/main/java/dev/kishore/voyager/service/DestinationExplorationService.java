@@ -203,14 +203,16 @@ public class DestinationExplorationService {
         }
 
         // 2. Build metadata according to destination
-        String country = "International Destination";
-        String region = "World Explorer";
-        String tagline = "A timeless retreat of culture, luxury, and organic beauty.";
-        String description = "Discover curated world destinations tailored for extraordinary travel stories. Experience private tours, Michelin dining, and boutique retreats.";
-        String heroImage = "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=1200&q=80";
-        String bestTime = "May - October";
-        String currency = "EUR (€)";
-        BigDecimal avgDailyCost = BigDecimal.valueOf(280);
+        String country = null;
+        String region = null;
+        String tagline = null;
+        String description = null;
+        String heroImage = null;
+        String bestTime = null;
+        String currency = null;
+        BigDecimal avgDailyCost = null;
+        Double rating = null;
+        List<String> popularStyles = Collections.emptyList();
 
         if (name.equalsIgnoreCase("Paris")) {
             country = "France";
@@ -250,6 +252,19 @@ public class DestinationExplorationService {
             avgDailyCost = BigDecimal.valueOf(410);
         }
 
+        if (name.equalsIgnoreCase("Paris") || name.equalsIgnoreCase("Kyoto")
+               || name.equalsIgnoreCase("Amalfi Coast")
+               || name.equalsIgnoreCase("Amalfi")
+               || name.equalsIgnoreCase("Zurich")) {
+                rating = 4.9;
+                popularStyles = List.of(
+                        "Luxury & Culinary",
+                        "Cultural Explorer",
+                        "Relaxed & Nature"
+                        );
+        }
+
+
         List<DestinationSearchSuggestionDto> relevantHotels = ALL_HOTELS.stream()
                 .filter(h -> h.getDestinationName().equalsIgnoreCase(name))
                 .collect(Collectors.toList());
@@ -268,8 +283,8 @@ public class DestinationExplorationService {
                 .bestTimeToVisit(bestTime)
                 .currency(currency)
                 .avgDailyCost(avgDailyCost)
-                .rating(4.9)
-                .popularStyles(List.of("Luxury & Culinary", "Cultural Explorer", "Relaxed & Nature"))
+                .rating(rating)
+                .popularStyles(popularStyles)
                 .places(realPlaces)
                 .hotels(relevantHotels)
                 .experiences(relevantExperiences)
