@@ -144,3 +144,22 @@ export function getRouteStatusDisplay(
     isNavigable: false,
   };
 }
+
+/**
+ * Derives badge state for the active waypoint key from cached route outcomes so UI state
+ * remains aligned with the cached geometry restored on the map across activity toggles.
+ */
+export function deriveActiveRoute(
+  hasRoutableWaypoints: boolean,
+  routeKey: string,
+  routeResults: Record<string, RouteResult>
+): { route: RouteResult | null; isLoading: boolean } {
+  if (!hasRoutableWaypoints) {
+    return { route: null, isLoading: false };
+  }
+  const cached = routeResults[routeKey];
+  if (cached) {
+    return { route: cached, isLoading: false };
+  }
+  return { route: null, isLoading: true };
+}

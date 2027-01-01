@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { fetchRealRoute, type RouteResult } from '../src/services/routeService.ts';
 import {
+  deriveActiveRoute,
   getRoutePolylineStyles,
   getRouteStatusDisplay,
 } from '../src/components/map/routePresentation.ts';
@@ -219,5 +220,42 @@ describe('UI distinction between routed and approximate fallback paths', () => {
     } finally {
       await server.close();
     }
+  });
+
+  it('keeps cached route state aligned across skip/restore and day switches', () => {
+    const routedAB: RouteResult = {
+      status: 'routed',
+      isNavigable: true,
+      coordinates: [
+        [35.6762, 139.6503],
+        [35.68, 139.67],
+        [35.6895, 139.6917],
+      ],
+      distanceKm: 2.5,
+      durationMinutes: 31,
+    };
+    const keyAB = '35.6762,139.6503;35.6895,139.6917';
+    const keyCD = '35.69,139.70;35.70,139.71';
+    const cache: Record<string, RouteResult> = { [keyAB]: routedAB };
+
+    assert.deepEqual(deriveActiveRoute(true, keyAB, cache), {
+      route: routedAB,
+      isLoading: false,
+    });
+    // Skipping an activity leaving <2 stops hides route without losing A;B cache
+    assert.deepEqual(deriveActiveRoute(false, '35.6895,139.6917', cache), {
+      route: null,
+      isLoading: false,
+    });
+    // Switching to an uncached route shows loading immediately
+    assert.deepEqual(deriveActiveRoute(true, keyCD, cache), {
+      route: null,
+      isLoading: true,
+    });
+    // Restoring A;B aligns badge with cached geometry rather than flashing mismatched preview
+    assert.deepEqual(deriveActiveRoute(true, keyAB, cache), {
+      route: routedAB,
+      isLoading: false,
+    });
   });
 });

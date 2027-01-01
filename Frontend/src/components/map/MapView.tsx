@@ -8,7 +8,7 @@ import { useMyTripsQuery } from '../../hooks/useTrips';
 import { useItineraryQuery } from '../../hooks/useItinerary';
 import { transformItineraryResponseToDays } from '../../api/itinerary';
 import { fetchRealRoute, type RouteResult } from '../../services/routeService.ts';
-import { getRoutePolylineStyles } from './routePresentation.ts';
+import { deriveActiveRoute, getRoutePolylineStyles } from './routePresentation.ts';
 import { RouteStatusBadge } from './RouteStatusBadge';
 import { getMapTileUrl, getMapTileOptions } from '../../utils/mapTiles';
 import type { ActivityCategory, Activity } from '../../types/travel';
@@ -176,7 +176,8 @@ export const MapView: React.FC = () => {
   const connectorLinesRef = useRef<L.Polyline[]>([]);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const userHasZoomedRef = useRef<boolean>(false);
-  const [routeState, setRouteState] = useState<{ key: string; result: RouteResult } | null>(null);
+  const routeCacheRef = useRef<Map<string, RouteResult>>(new Map());
+  const [routeResults, setRouteResults] = useState<Record<string, RouteResult>>({});
 
   const {
     activeTripId,
@@ -228,9 +229,11 @@ export const MapView: React.FC = () => {
   );
 
   const hasRoutableWaypoints = activeWaypoints.length > 1;
-  const activeRoute =
-    hasRoutableWaypoints && routeState?.key === routeKey ? routeState.result : null;
-  const isRouteLoading = hasRoutableWaypoints && routeState?.key !== routeKey;
+  const { route: activeRoute, isLoading: isRouteLoading } = deriveActiveRoute(
+    hasRoutableWaypoints,
+    routeKey,
+    routeResults
+  );
 
   // Initialize Leaflet Map immediately on render
   useEffect(() => {
@@ -386,33 +389,22 @@ export const MapView: React.FC = () => {
       markersRef.current[act.id] = marker;
     });
 
-    // 4. SYNCHRONOUSLY render dashed straight-line preview until OSRM confirms a road route
+    // 4. Render cached route geometry/styles when available, otherwise dashed preview until OSRM resolves
     if (activeWaypoints.length > 1) {
       const syncCoords: [number, number][] = activeWaypoints.map((w) => [w.lat, w.lng]);
-      const previewStyles = getRoutePolylineStyles('loading');
+      const cachedRoute = routeCacheRef.current.get(routeKey);
+      const initialStyles = getRoutePolylineStyles(cachedRoute ? cachedRoute.status : 'loading');
+      const initialCoords =
+        cachedRoute && cachedRoute.coordinates.length > 0 ? cachedRoute.coordinates : syncCoords;
 
-      const outerGlowPolyline = L.polyline(syncCoords, previewStyles.outerGlow).addTo(map);
-      const glowPolyline = L.polyline(syncCoords, previewStyles.glow).addTo(map);
-      const mainPolyline = L.polyline(syncCoords, previewStyles.main).addTo(map);
+      const outerGlowPolyline = L.polyline(initialCoords, initialStyles.outerGlow).addTo(map);
+      const glowPolyline = L.polyline(initialCoords, initialStyles.glow).addTo(map);
+      const mainPolyline = L.polyline(initialCoords, initialStyles.main).addTo(map);
 
       activePolylinesRef.current.push(outerGlowPolyline, glowPolyline, mainPolyline);
 
-      // 5. Fetch OSRM road route and style solid road vs dashed non-navigable fallback
-      fetchRealRoute(activeWaypoints, { signal: controller.signal }).then((routeRes) => {
-        if (isCancelled || !mapRef.current) return;
-
-        const nextStyles = getRoutePolylineStyles(routeRes.status);
-        outerGlowPolyline.setStyle(nextStyles.outerGlow);
-        glowPolyline.setStyle(nextStyles.glow);
-        mainPolyline.setStyle(nextStyles.main);
-
-        if (routeRes.coordinates.length > 0) {
-          outerGlowPolyline.setLatLngs(routeRes.coordinates);
-          glowPolyline.setLatLngs(routeRes.coordinates);
-          mainPolyline.setLatLngs(routeRes.coordinates);
-        }
-
-        if (routeRes.status === 'approximate') {
+      const syncPolylineTooltip = (status: RouteResult['status']) => {
+        if (status === 'approximate') {
           mainPolyline.bindTooltip(
             'Approximate straight-line path (road route unavailable)',
             { sticky: true }
@@ -420,9 +412,31 @@ export const MapView: React.FC = () => {
         } else {
           mainPolyline.unbindTooltip();
         }
+      };
 
-        setRouteState({ key: routeKey, result: routeRes });
-      });
+      if (cachedRoute) {
+        syncPolylineTooltip(cachedRoute.status);
+      } else {
+        // 5. Fetch OSRM road route and update solid road vs dashed non-navigable fallback
+        fetchRealRoute(activeWaypoints, { signal: controller.signal }).then((routeRes) => {
+          if (isCancelled || !mapRef.current) return;
+
+          const nextStyles = getRoutePolylineStyles(routeRes.status);
+          outerGlowPolyline.setStyle(nextStyles.outerGlow);
+          glowPolyline.setStyle(nextStyles.glow);
+          mainPolyline.setStyle(nextStyles.main);
+
+          if (routeRes.coordinates.length > 0) {
+            outerGlowPolyline.setLatLngs(routeRes.coordinates);
+            glowPolyline.setLatLngs(routeRes.coordinates);
+            mainPolyline.setLatLngs(routeRes.coordinates);
+          }
+
+          syncPolylineTooltip(routeRes.status);
+          routeCacheRef.current.set(routeKey, routeRes);
+          setRouteResults((prev) => ({ ...prev, [routeKey]: routeRes }));
+        });
+      }
     }
 
     // Automatically fly camera to fit bounds of selected day's route ONLY IF user hasn't manually zoomed in
