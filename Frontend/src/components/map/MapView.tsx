@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useTravelStore } from '../../store/useTravelStore';
@@ -7,7 +7,13 @@ import { useThemeStore } from '../../store/useThemeStore';
 import { useMyTripsQuery } from '../../hooks/useTrips';
 import { useItineraryQuery } from '../../hooks/useItinerary';
 import { transformItineraryResponseToDays } from '../../api/itinerary';
-import { fetchRealRoute } from '../../services/routeService';
+import { fetchRealRoute, type RouteResult } from '../../services/routeService.ts';
+import {
+  deriveActiveRoute,
+  getRoutePolylineStyles,
+  shouldRevalidateRoute,
+} from './routePresentation.ts';
+import { RouteStatusBadge } from './RouteStatusBadge';
 import { getMapTileUrl, getMapTileOptions } from '../../utils/mapTiles';
 import type { ActivityCategory, Activity } from '../../types/travel';
 
@@ -174,6 +180,8 @@ export const MapView: React.FC = () => {
   const connectorLinesRef = useRef<L.Polyline[]>([]);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const userHasZoomedRef = useRef<boolean>(false);
+  const routeCacheRef = useRef<Map<string, RouteResult>>(new Map());
+  const [routeResults, setRouteResults] = useState<Record<string, RouteResult>>({});
 
   const {
     activeTripId,
@@ -210,6 +218,26 @@ export const MapView: React.FC = () => {
       ? rawActivities
       : rawActivities.filter((a) => a.category === filterCategory);
   }, [currentDay, filterCategory]);
+
+  const activeWaypoints = useMemo(
+    () =>
+      activities
+        .filter((a) => !(completedActivityIds[a.id] || skippedActivityIds[a.id]))
+        .map((a) => ({ lat: a.lat, lng: a.lng })),
+    [activities, completedActivityIds, skippedActivityIds]
+  );
+
+  const routeKey = useMemo(
+    () => activeWaypoints.map((w) => `${w.lat},${w.lng}`).join(';'),
+    [activeWaypoints]
+  );
+
+  const hasRoutableWaypoints = activeWaypoints.length > 1;
+  const { route: activeRoute, isLoading: isRouteLoading } = deriveActiveRoute(
+    hasRoutableWaypoints,
+    routeKey,
+    routeResults
+  );
 
   // Initialize Leaflet Map immediately on render
   useEffect(() => {
@@ -286,6 +314,7 @@ export const MapView: React.FC = () => {
     if (!map) return;
 
     let isCancelled = false;
+    const controller = new AbortController();
 
     // 1. Remove all existing markers
     Object.values(markersRef.current).forEach((m) => m.remove());
@@ -364,49 +393,67 @@ export const MapView: React.FC = () => {
       markersRef.current[act.id] = marker;
     });
 
-    // 4. SYNCHRONOUSLY render immediate fallback polyline so route line is ALWAYS visible!
-    const activeWaypoints = activities
-      .filter((a) => !(completedActivityIds[a.id] || skippedActivityIds[a.id]))
-      .map((a) => ({ lat: a.lat, lng: a.lng }));
-
+    // 4. Render cached route geometry/styles when available, otherwise dashed preview until OSRM resolves
     if (activeWaypoints.length > 1) {
       const syncCoords: [number, number][] = activeWaypoints.map((w) => [w.lat, w.lng]);
+      const cachedRoute = routeCacheRef.current.get(routeKey);
+      const initialStyles = getRoutePolylineStyles(cachedRoute ? cachedRoute.status : 'loading');
+      const initialCoords =
+        cachedRoute && cachedRoute.coordinates.length > 0 ? cachedRoute.coordinates : syncCoords;
 
-      const outerGlowPolyline = L.polyline(syncCoords, {
-        color: '#FFFFFF',
-        weight: 8.0,
-        opacity: 0.45,
-        lineCap: 'round',
-        lineJoin: 'round',
-      }).addTo(map);
-
-      const glowPolyline = L.polyline(syncCoords, {
-        color: '#B07A4F',
-        weight: 5.8,
-        opacity: 0.35,
-        lineCap: 'round',
-        lineJoin: 'round',
-      }).addTo(map);
-
-      const mainPolyline = L.polyline(syncCoords, {
-        color: '#A67C52',
-        weight: 3.7,
-        opacity: 0.9,
-        lineCap: 'round',
-        lineJoin: 'round',
-      }).addTo(map);
+      const outerGlowPolyline = L.polyline(initialCoords, initialStyles.outerGlow).addTo(map);
+      const glowPolyline = L.polyline(initialCoords, initialStyles.glow).addTo(map);
+      const mainPolyline = L.polyline(initialCoords, initialStyles.main).addTo(map);
 
       activePolylinesRef.current.push(outerGlowPolyline, glowPolyline, mainPolyline);
 
-      // 5. Asynchronously fetch OSRM road coordinates & update polyline when returned
-      fetchRealRoute(activeWaypoints).then((routeRes) => {
-        if (isCancelled || !mapRef.current) return;
-        if (routeRes.coordinates && routeRes.coordinates.length > 0) {
-          outerGlowPolyline.setLatLngs(routeRes.coordinates);
-          glowPolyline.setLatLngs(routeRes.coordinates);
-          mainPolyline.setLatLngs(routeRes.coordinates);
+      const syncPolylineTooltip = (status: RouteResult['status']) => {
+        if (status === 'approximate') {
+          mainPolyline.bindTooltip(
+            'Approximate straight-line path (road route unavailable)',
+            { sticky: true }
+          );
+        } else {
+          mainPolyline.unbindTooltip();
         }
-      });
+      };
+
+      if (cachedRoute) {
+        syncPolylineTooltip(cachedRoute.status);
+      }
+
+      if (shouldRevalidateRoute(cachedRoute)) {
+        // 5. Fetch or revalidate OSRM road route and update solid road vs dashed fallback
+        fetchRealRoute(activeWaypoints, { signal: controller.signal }).then((routeRes) => {
+          if (isCancelled || !mapRef.current) return;
+
+          const nextStyles = getRoutePolylineStyles(routeRes.status);
+          outerGlowPolyline.setStyle(nextStyles.outerGlow);
+          glowPolyline.setStyle(nextStyles.glow);
+          mainPolyline.setStyle(nextStyles.main);
+
+          if (routeRes.coordinates.length > 0) {
+            outerGlowPolyline.setLatLngs(routeRes.coordinates);
+            glowPolyline.setLatLngs(routeRes.coordinates);
+            mainPolyline.setLatLngs(routeRes.coordinates);
+          }
+
+          syncPolylineTooltip(routeRes.status);
+          routeCacheRef.current.set(routeKey, routeRes);
+          setRouteResults((prev) => {
+            const existing = prev[routeKey];
+            if (
+              existing &&
+              existing.status === routeRes.status &&
+              existing.distanceKm === routeRes.distanceKm &&
+              existing.durationMinutes === routeRes.durationMinutes
+            ) {
+              return prev;
+            }
+            return { ...prev, [routeKey]: routeRes };
+          });
+        });
+      }
     }
 
     // Automatically fly camera to fit bounds of selected day's route ONLY IF user hasn't manually zoomed in
@@ -417,8 +464,9 @@ export const MapView: React.FC = () => {
 
     return () => {
       isCancelled = true;
+      controller.abort();
     };
-  }, [activities, activeDayNumber, completedActivityIds, skippedActivityIds, setSelectedActivity, setHoveredActivity]);
+  }, [activities, activeWaypoints, routeKey, activeDayNumber, completedActivityIds, skippedActivityIds, setSelectedActivity, setHoveredActivity]);
 
   // Keep existing marker icons and z-index updated on selection/hover without refitting bounds or refetching routes
   useEffect(() => {
@@ -461,6 +509,9 @@ export const MapView: React.FC = () => {
   return (
     <div className="relative w-full h-full min-h-screen">
       <div ref={mapContainerRef} className="absolute inset-0 w-full h-full z-0 bg-slate-100" />
+      <div className="absolute bottom-[78px] left-1/2 -translate-x-1/2 z-30 pointer-events-auto max-w-[calc(100%-2rem)]">
+        <RouteStatusBadge route={activeRoute} isLoading={isRouteLoading} />
+      </div>
     </div>
   );
 };
