@@ -47,7 +47,7 @@ public class WeatherService {
     }
 
     public List<WeatherForecastDto> getWeatherForecast(String destination, LocalDate startDate, LocalDate endDate) {
-        if (isOutsideForecastWindow(startDate, endDate)) {
+        if (isOutsideEarlyRejectionWindow(startDate, endDate)) {
             log.info("Trip dates {} to {} are outside WeatherAPI's {}-day forecast window for {}. Returning unavailable forecast.",
                     startDate, endDate, PROVIDER_FORECAST_WINDOW_DAYS, destination);
             return buildUnavailableForecast(startDate, endDate, REASON_OUT_OF_RANGE);
@@ -64,6 +64,24 @@ public class WeatherService {
             log.warn("WeatherAPI call failed for {}: {}. Returning unavailable forecast.", destination, e.getMessage());
             return buildUnavailableForecast(startDate, endDate, REASON_PROVIDER_ERROR);
         }
+    }
+
+    private boolean isOutsideEarlyRejectionWindow(LocalDate startDate, LocalDate endDate) {
+        if (startDate == null && endDate == null) {
+            return false;
+        }
+        // Allow ±1 day tolerance on early rejection to account for destination-local
+        // timezone differences relative to the server clock.
+        LocalDate today = LocalDate.now(clock);
+        LocalDate earliestSupportedDate = today.minusDays(1L);
+        LocalDate lastSupportedDate = today.plusDays(PROVIDER_FORECAST_WINDOW_DAYS);
+        if (startDate != null && startDate.isAfter(lastSupportedDate)) {
+            return true;
+        }
+        if (endDate != null && endDate.isBefore(earliestSupportedDate)) {
+            return true;
+        }
+        return false;
     }
 
     private boolean isOutsideForecastWindow(LocalDate startDate, LocalDate endDate) {
@@ -121,6 +139,29 @@ public class WeatherService {
                             ? ((Number) dayData.get("avghumidity")).intValue() : null;
                     Double windSpeed = dayData != null && dayData.get("maxwind_kph") != null
                             ? ((Number) dayData.get("maxwind_kph")).doubleValue() : null;
+
+                    boolean hasUsableData = minTemp != null
+                            || maxTemp != null
+                            || condition != null
+                            || chanceOfRain != null
+                            || humidity != null
+                            || windSpeed != null;
+
+                    if (!hasUsableData) {
+                        forecasts.add(WeatherForecastDto.builder()
+                                .date(date)
+                                .minTemperature(null)
+                                .maxTemperature(null)
+                                .condition("Unavailable")
+                                .chanceOfRain(null)
+                                .humidity(null)
+                                .windSpeed(null)
+                                .source(SOURCE_FALLBACK)
+                                .isFallback(true)
+                                .fallbackReason(REASON_EMPTY_RESPONSE)
+                                .build());
+                        continue;
+                    }
 
                     forecasts.add(WeatherForecastDto.builder()
                             .date(date)

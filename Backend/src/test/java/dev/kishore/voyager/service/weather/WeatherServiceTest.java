@@ -177,4 +177,64 @@ class WeatherServiceTest {
         assertTrue(prompt.contains("Weather Summary: Forecast unavailable."));
         assertFalse(prompt.contains("Rain Chance: null%"));
     }
+
+    @Test
+    void marksEmptyProviderEntryAsUnavailableWhilePreservingValidEntries() {
+        MockRestServiceServer[] serverHolder = new MockRestServiceServer[1];
+        WeatherService service = createService("test-key", serverHolder);
+        String body = """
+                {
+                  "forecast": {
+                    "forecastday": [
+                      {
+                        "date": "%s",
+                        "day": {}
+                      },
+                      {
+                        "date": "%s",
+                        "day": {
+                          "mintemp_c": 12.0,
+                          "maxtemp_c": 20.0,
+                          "daily_chance_of_rain": 15,
+                          "condition": { "text": "Clear" }
+                        }
+                      }
+                    ]
+                  }
+                }
+                """.formatted(TODAY, TODAY.plusDays(1));
+        serverHolder[0].expect(requestTo(containsString("api.weatherapi.com/v1/forecast.json")))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        List<WeatherForecastDto> result = service.getWeatherForecast("Kyoto", TODAY, TODAY.plusDays(1));
+
+        assertEquals(2, result.size());
+        WeatherForecastDto missing = result.get(0);
+        assertTrue(missing.isFallback());
+        assertEquals("fallback", missing.getSource());
+        assertEquals("empty_provider_response", missing.getFallbackReason());
+        assertEquals("Unavailable", missing.getCondition());
+
+        WeatherForecastDto valid = result.get(1);
+        assertFalse(valid.isFallback());
+        assertEquals("weatherapi", valid.getSource());
+        assertEquals("Clear", valid.getCondition());
+        serverHolder[0].verify();
+    }
+
+    @Test
+    void allowsOneDayTimezoneToleranceBeforeEarlyRejection() {
+        MockRestServiceServer[] serverHolder = new MockRestServiceServer[1];
+        WeatherService service = createService("test-key", serverHolder);
+        LocalDate yesterday = TODAY.minusDays(1);
+        serverHolder[0].expect(requestTo(containsString("api.weatherapi.com/v1/forecast.json")))
+                .andRespond(withSuccess("{\"forecast\":{\"forecastday\":[]}}", MediaType.APPLICATION_JSON));
+
+        List<WeatherForecastDto> result = service.getWeatherForecast("Honolulu", yesterday, yesterday);
+
+        assertEquals(1, result.size());
+        assertTrue(result.get(0).isFallback());
+        assertEquals("out_of_range", result.get(0).getFallbackReason());
+        serverHolder[0].verify();
+    }
 }
