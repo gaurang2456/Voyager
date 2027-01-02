@@ -1,5 +1,6 @@
 package dev.kishore.voyager.dto.weather;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 
 import java.time.LocalDate;
@@ -17,4 +18,8 @@ public class WeatherForecastDto {
     private Integer chanceOfRain;
     private Integer humidity;
     private Double windSpeed;
+    private String source;
+    @JsonProperty("isFallback")
+    private boolean isFallback;
+    private String fallbackReason;
 }

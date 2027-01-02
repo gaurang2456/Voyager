@@ -83,10 +83,13 @@ export interface ItineraryResponse {
 
 export interface WeatherForecastDto {
   date: string;
-  minTemperature: number;
-  maxTemperature: number;
-  condition?: string;
-  chanceOfRain?: number;
-  humidity?: number;
-  windSpeed?: number;
+  minTemperature: number | null;
+  maxTemperature: number | null;
+  condition?: string | null;
+  chanceOfRain?: number | null;
+  humidity?: number | null;
+  windSpeed?: number | null;
+  source?: string;
+  isFallback?: boolean;
+  fallbackReason?: string | null;
 }

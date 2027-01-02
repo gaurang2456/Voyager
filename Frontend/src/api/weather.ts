@@ -7,26 +7,54 @@ export async function fetchTripWeatherApi(tripId: number | string): Promise<Weat
     const response = await apiClient.get<WeatherForecastDto[]>(`/api/trips/${tripId}/weather`);
     return response.data;
   } catch {
-    console.warn(`Weather API call failed for trip ${tripId}, using default weather info`);
+    console.warn(`Weather API call failed for trip ${tripId}; weather forecast is unavailable.`);
     return [];
+  }
+}
+
+function unavailableLabel(reason?: string | null): string {
+  switch (reason) {
+    case 'out_of_range':
+      return 'Forecast unavailable (outside 10-day window)';
+    case 'missing_api_key':
+      return 'Forecast unavailable (not configured)';
+    case 'provider_error':
+      return 'Forecast unavailable (provider error)';
+    default:
+      return 'Forecast unavailable';
   }
 }
 
 export function transformForecastToWeatherInfo(forecasts: WeatherForecastDto[]): WeatherInfo {
   if (!forecasts || forecasts.length === 0) {
     return {
-      temperature: '22°C',
-      condition: 'Partly Cloudy',
-      rainProbability: '15% Rain',
-      aiRecommendation: 'Great conditions for outdoor walk. Light jacket recommended.',
-      icon: 'partly-cloudy',
+      temperature: 'N/A',
+      condition: 'Forecast unavailable',
+      rainProbability: 'Unavailable',
+      aiRecommendation: '',
+      icon: 'unavailable',
+      isFallback: true,
+      fallbackReason: null,
     };
   }
 
   const today = forecasts[0];
-  const avgTemp = Math.round((today.minTemperature + today.maxTemperature) / 2);
-  const condition = today.condition || 'Partly Cloudy';
-  const rainProb = `${today.chanceOfRain ?? 15}% Rain`;
+  const missingTemps = today.minTemperature == null || today.maxTemperature == null;
+  if (today.isFallback || today.source === 'fallback' || missingTemps) {
+    return {
+      temperature: 'N/A',
+      condition: unavailableLabel(today.fallbackReason),
+      rainProbability: 'Unavailable',
+      aiRecommendation: '',
+      icon: 'unavailable',
+      isFallback: true,
+      fallbackReason: today.fallbackReason ?? null,
+    };
+  }
+
+  const avgTemp = Math.round(((today.minTemperature as number) + (today.maxTemperature as number)) / 2);
+  const condition = today.condition || 'Forecast available';
+  const rainProb = today.chanceOfRain != null ? `${today.chanceOfRain}% Rain` : 'Rain chance unavailable';
 
   let aiRec = `Pleasant conditions around ${avgTemp}°C. Perfect weather for exploration.`;
   if ((today.chanceOfRain ?? 0) > 50) {
@@ -49,5 +77,7 @@ export function transformForecastToWeatherInfo(forecasts: WeatherForecastDto[]):
     rainProbability: rainProb,
     aiRecommendation: aiRec,
     icon,
+    isFallback: false,
+    fallbackReason: null,
   };
 }
