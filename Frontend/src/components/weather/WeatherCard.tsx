@@ -81,6 +81,17 @@ export const WeatherCard: React.FC = () => {
         {/* Current Temperature & Weather */}
         {isWeatherLoading ? (
           <div className="h-4 w-16 bg-[#EFE8DD] rounded-full animate-pulse" />
+        ) : weather.isFallback ? (
+          <div
+            className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium text-[11px]"
+            title={weather.condition}
+          >
+            <CloudSun className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span className="font-semibold">Weather unavailable</span>
+            {weather.fallbackReason === 'out_of_range' && (
+              <span className="text-amber-700 text-[10px] hidden sm:inline">(outside 10-day window)</span>
+            )}
+          </div>
         ) : (
           <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-100/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 font-medium text-[11px]">
             <CloudSun className="w-3.5 h-3.5 text-[#D97724] shrink-0" />

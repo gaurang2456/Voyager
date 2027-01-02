@@ -25,12 +25,21 @@ public class PromptBuilder {
 
         StringBuilder weatherSummary = new StringBuilder();
         if (weatherForecasts != null && !weatherForecasts.isEmpty()) {
-            weatherSummary.append("\nWeather Summary:\n");
-            for (WeatherForecastDto w : weatherForecasts) {
-                weatherSummary.append(String.format(
-                        "- Date: %s | Condition: %s | Rain Chance: %d%%\n",
-                        w.getDate(), w.getCondition(), w.getChanceOfRain()
-                ));
+            List<WeatherForecastDto> availableForecasts = weatherForecasts.stream()
+                    .filter(w -> !w.isFallback())
+                    .toList();
+            if (!availableForecasts.isEmpty()) {
+                weatherSummary.append("\nWeather Summary:\n");
+                for (WeatherForecastDto w : availableForecasts) {
+                    String rainText = w.getChanceOfRain() != null ? w.getChanceOfRain() + "%" : "N/A";
+                    String conditionText = w.getCondition() != null ? w.getCondition() : "N/A";
+                    weatherSummary.append(String.format(
+                            "- Date: %s | Condition: %s | Rain Chance: %s\n",
+                            w.getDate(), conditionText, rainText
+                    ));
+                }
+            } else {
+                weatherSummary.append("\nWeather Summary: Forecast unavailable.\n");
             }
         }
 

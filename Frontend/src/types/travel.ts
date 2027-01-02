@@ -34,6 +34,8 @@ export interface WeatherInfo {
   rainProbability: string;
   aiRecommendation: string;
   icon: string;
+  isFallback?: boolean;
+  fallbackReason?: string | null;
 }
 
 export interface Trip {
